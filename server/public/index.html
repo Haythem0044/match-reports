@@ -24,14 +24,39 @@
   .result { font-size:26px; font-weight:700; }
   svg { width:100%; height:auto; display:block; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  td, th { padding:6px 8px; border-bottom:1px solid #2c313b; text-align:left; }
+  td, th { padding:6px 8px; vertical-align:top; border-bottom:1px solid #2c313b; text-align:left; }
   th { color:var(--muted); font-weight:500; }
   .tag { padding:2px 8px; border-radius:20px; font-size:12px; font-weight:600; }
-  .t-bad { background:var(--bad); color:#000; }
-  .t-err { background:var(--warn); color:#000; }
-  .t-inac { background:#4a5162; }
+  .c-brilliant { background:#1baca6; color:#000; }
+  .c-great { background:#5c8bb0; color:#000; }
+  .c-best { background:#81b64c; color:#000; }
+  .c-excellent { background:#a3c26f; color:#000; }
+  .c-good { background:#4a5162; }
+  .c-inaccuracy { background:#f7c631; color:#000; }
+  .c-mistake { background:#ffa459; color:#000; }
+  .c-blunder { background:#fa412d; color:#000; }
+  .summary td:not(:first-child), .summary th:not(:first-child) { text-align:center; }
   .moments li { margin-bottom:6px; }
   pre { white-space:pre-wrap; word-break:break-word; font-size:12px; max-height:600px; overflow:auto; background:#111; padding:12px; border-radius:8px; }
+  .game { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  .board-wrap { display:flex; gap:8px; }
+  .evalbar { width:18px; background:#333; border-radius:4px; overflow:hidden; display:flex; flex-direction:column-reverse; }
+  .evalbar div { background:#eee; transition:height .25s; }
+  .board { display:grid; grid-template-columns:repeat(8, 1fr); grid-template-rows:repeat(8, 1fr); width:min(420px, 80vw); aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; }
+  .sq { position:relative; display:flex; align-items:center; justify-content:center; font-size:min(42px, 8.5vw); line-height:1; }
+  .sq.light { background:#f0d9b5; } .sq.dark { background:#b58863; }
+  .sq.hl.light { background:#cdd26a; } .sq.hl.dark { background:#aaa23a; }
+  .sq .coord { position:absolute; font-size:10px; color:rgba(0,0,0,.55); }
+  .sq .file { right:3px; bottom:1px; } .sq .rank { left:3px; top:1px; }
+  .pw { color:#fff; text-shadow:0 0 2px #000, 0 0 1px #000, 0 0 1px #000; }
+  .pb { color:#111; text-shadow:0 0 1px #fff8; }
+  .side { flex:1; min-width:260px; }
+  .controls { display:flex; gap:6px; margin:12px 0; }
+  .controls button { background:#2a2f3a; color:var(--text); font-size:18px; padding:6px 14px; }
+  .now { font-size:18px; font-weight:600; margin-bottom:6px; }
+  .now-comment { color:var(--text); line-height:1.5; }
+  tr.clickable { cursor:pointer; } tr.clickable:hover { background:#262b34; }
+  tr.current { background:#2f3644 !important; }
   .hidden { display:none; }
   #status { margin-top:8px; }
 </style>
@@ -61,12 +86,39 @@
         <div id="chart"></div>
       </div>
       <div class="card">
+        <b>Partie coup par coup</b>
+        <div class="game" style="margin-top:12px">
+          <div class="board-wrap">
+            <div class="evalbar" id="evalbar"><div id="evalfill"></div></div>
+            <div class="board" id="board"></div>
+          </div>
+          <div class="side">
+            <div class="controls">
+              <button data-go="first" title="Début">⏮</button>
+              <button data-go="prev" title="Précédent (←)">◀</button>
+              <button data-go="next" title="Suivant (→)">▶</button>
+              <button data-go="last" title="Fin">⏭</button>
+            </div>
+            <div class="now" id="nowTitle"></div>
+            <div id="nowBadge" style="margin-bottom:8px"></div>
+            <div class="now-comment" id="nowComment"></div>
+            <div class="muted" id="nowEval" style="margin-top:8px"></div>
+            <div class="muted" style="margin-top:14px">Astuce : flèches ← → du clavier, ou clique sur un coup du tableau.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <b>Résumé des coups</b>
+        <table class="summary"><thead><tr><th></th><th id="sumW"></th><th id="sumB"></th></tr></thead>
+        <tbody id="summary"></tbody></table>
+      </div>
+      <div class="card">
         <b>Moments clés</b>
         <ul class="moments" id="moments"></ul>
       </div>
       <div class="card">
         <b>Tous les coups</b>
-        <table><thead><tr><th>#</th><th>Joueur</th><th>Coup</th><th>Éval.</th><th></th></tr></thead>
+        <table><thead><tr><th>#</th><th>Joueur</th><th>Coup</th><th>Éval.</th><th>Type</th><th>Commentaire</th></tr></thead>
         <tbody id="moves"></tbody></table>
       </div>
     </div>
@@ -100,18 +152,81 @@ function fmtEval(e) {
 
 const clamp = (cp) => Math.max(-1000, Math.min(1000, cp));
 
-// Combien le joueur a perdu avec son coup (en centipions)
-function classify(evals) {
-  return evals.slice(1).map((e, i) => {
-    const before = clamp(evals[i].cp), after = clamp(e.cp);
-    const loss = e.side === 'white' ? before - after : after - before;
-    let label = null;
-    if (loss >= 300) label = ['Gaffe', 't-bad'];
-    else if (loss >= 150) label = ['Erreur', 't-err'];
-    else if (loss >= 70) label = ['Imprécision', 't-inac'];
-    return { ...e, loss, label };
+// Ordre d'affichage des catégories (calculées par le serveur)
+const ORDER = [
+  ['brilliant', 'Brillant', '!!'], ['great', 'Génial', '!'], ['best', 'Meilleur', '★'],
+  ['excellent', 'Excellent', '👍'], ['good', 'Bon', '✓'], ['inaccuracy', 'Imprécision', '?!'],
+  ['mistake', 'Erreur', '?'], ['blunder', 'Gaffe', '??'],
+];
+
+function badge(m) {
+  return el('span', `${m.symbol} ${m.label}`, 'tag c-' + m.category);
+}
+
+// ---------------- Échiquier ----------------
+const PIECES = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+let EVALS = [], PLAYERS = [], CURRENT = 0;
+
+// Lit une FEN et renvoie un tableau 8x8 (rangée 8 en premier)
+function parseFen(fen) {
+  return fen.split(' ')[0].split('/').map((row) => {
+    const cells = [];
+    for (const ch of row) {
+      if (/\d/.test(ch)) for (let i = 0; i < Number(ch); i++) cells.push(null);
+      else cells.push(ch);
+    }
+    return cells;
   });
 }
+
+function drawBoard(e) {
+  const rows = parseFen(e.fen);
+  const board = $('board'); board.replaceChildren();
+  const files = 'abcdefgh';
+  rows.forEach((row, r) => row.forEach((p, f) => {
+    const name = files[f] + (8 - r);
+    const sq = el('div', '', 'sq ' + ((r + f) % 2 ? 'dark' : 'light'));
+    if (name === e.from || name === e.to) sq.classList.add('hl');
+    if (p) sq.append(el('span', PIECES[p.toLowerCase()], p === p.toUpperCase() ? 'pw' : 'pb'));
+    if (r === 7) sq.append(el('span', files[f], 'coord file'));
+    if (f === 0) sq.append(el('span', 8 - r, 'coord rank'));
+    board.append(sq);
+  }));
+  // Barre d'évaluation : % de blanc
+  const pct = 50 + (clamp(e.cp) / 1000) * 50;
+  $('evalfill').style.height = pct + '%';
+}
+
+function goTo(i) {
+  if (!EVALS.length) return;
+  CURRENT = Math.max(0, Math.min(EVALS.length - 1, i));
+  const e = EVALS[CURRENT];
+  drawBoard(e);
+  const [w, b] = PLAYERS;
+  if (CURRENT === 0) {
+    $('nowTitle').textContent = 'Position de départ';
+    $('nowBadge').replaceChildren();
+    $('nowComment').textContent = 'Clique sur ▶ pour jouer la partie coup par coup.';
+  } else {
+    const who = e.side === 'white' ? '⚪ ' + w.name : '⚫ ' + b.name;
+    const n = Math.ceil(e.index / 2) + (e.side === 'white' ? '.' : '...');
+    $('nowTitle').textContent = `${n} ${e.san} — ${who}`;
+    $('nowBadge').replaceChildren(badge(e));
+    $('nowComment').textContent = e.comment || '';
+  }
+  $('nowEval').textContent = 'Évaluation : ' + fmtEval(e);
+  document.querySelectorAll('#moves tr').forEach((tr) => tr.classList.toggle('current', Number(tr.dataset.i) === CURRENT));
+}
+
+document.querySelectorAll('[data-go]').forEach((btn) => btn.addEventListener('click', () => {
+  const go = btn.dataset.go;
+  goTo(go === 'first' ? 0 : go === 'last' ? EVALS.length - 1 : CURRENT + (go === 'next' ? 1 : -1));
+}));
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') goTo(CURRENT + 1);
+  if (e.key === 'ArrowLeft') goTo(CURRENT - 1);
+});
 
 function drawChart(evals) {
   const W = 900, H = 220, mid = H / 2;
@@ -124,14 +239,20 @@ function drawChart(evals) {
       <rect width="${W}" height="${H}" fill="#2b2f38"/>
       <polygon points="${area}" fill="rgba(255,255,255,.8)"/>
       <line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="#888" stroke-dasharray="4 4"/>
-      <polyline points="${pts}" fill="none" stroke="${'#5aa9ff'}" stroke-width="2"/>
+      <polyline points="${pts}" fill="none" stroke="#5aa9ff" stroke-width="2"/>
     </svg>`;
+  // Clic sur le graphique = aller à ce coup
+  $('chart').style.cursor = 'pointer';
+  $('chart').onclick = (ev) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    goTo(Math.round(((ev.clientX - r.left) / r.width) * (evals.length - 1)));
+  };
 }
 
 function render(data) {
   const { match, analysis } = data;
   const [w, b] = match.participants;
-  const moves = classify(analysis.evaluations);
+  const moves = analysis.evaluations.slice(1);
 
   // Joueurs + résultat
   const players = $('players');
@@ -144,28 +265,44 @@ function render(data) {
   players.append(pw, mid, pb);
 
   drawChart(analysis.evaluations);
+  EVALS = analysis.evaluations; PLAYERS = match.participants;
 
-  // Moments clés : les 3 plus gros coups perdants
+  // Résumé : combien de coups de chaque catégorie par joueur
+  $('sumW').textContent = '⚪ ' + w.name;
+  $('sumB').textContent = '⚫ ' + b.name;
+  const sum = $('summary'); sum.replaceChildren();
+  for (const [key, label, symbol] of ORDER) {
+    const tr = el('tr');
+    const name = el('td'); name.append(el('span', `${symbol} ${label}`, 'tag c-' + key));
+    tr.append(name, el('td', analysis.counts.white[key] || 0), el('td', analysis.counts.black[key] || 0));
+    sum.append(tr);
+  }
+
+  // Moments clés (choisis par le serveur)
   const ul = $('moments'); ul.replaceChildren();
-  const worst = moves.filter((m) => m.label).sort((a, c) => c.loss - a.loss).slice(0, 3);
-  if (!worst.length) ul.append(el('li', 'Aucune grosse erreur détectée.'));
-  for (const m of worst) {
+  if (!analysis.keyMoments.length) ul.append(el('li', 'Aucun moment marquant.'));
+  for (const m of analysis.keyMoments) {
     const who = m.side === 'white' ? w.name : b.name;
-    ul.append(el('li', `Coup ${Math.ceil(m.index / 2)} — ${who} joue ${m.san} : ${m.label[0].toLowerCase()} (perd ~${(m.loss / 100).toFixed(1)} pion). Éval. après : ${fmtEval(m)}`));
+    const li = el('li');
+    li.append(badge(m), document.createTextNode(` Coup ${Math.ceil(m.index / 2)} — ${who} joue ${m.san}. ${m.comment || ''}`));
+    ul.append(li);
   }
 
   // Tableau des coups
   const tbody = $('moves'); tbody.replaceChildren();
   for (const m of moves) {
-    const tr = el('tr');
+    const tr = el('tr', undefined, 'clickable');
+    tr.dataset.i = m.index;
+    tr.addEventListener('click', () => { goTo(m.index); $('board').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     const tag = el('td');
-    if (m.label) tag.append(el('span', m.label[0], 'tag ' + m.label[1]));
-    tr.append(el('td', Math.ceil(m.index / 2)), el('td', m.side === 'white' ? '⚪ Blancs' : '⚫ Noirs'), el('td', m.san), el('td', fmtEval(m)), tag);
+    tag.append(badge(m));
+    tr.append(el('td', Math.ceil(m.index / 2)), el('td', m.side === 'white' ? '⚪ Blancs' : '⚫ Noirs'), el('td', m.san), el('td', fmtEval(m)), tag, el('td', m.comment || '', 'muted'));
     tbody.append(tr);
   }
 
   $('json').textContent = JSON.stringify(data, null, 2);
   $('output').classList.remove('hidden');
+  goTo(0);
 }
 
 $('form').addEventListener('submit', async (e) => {
