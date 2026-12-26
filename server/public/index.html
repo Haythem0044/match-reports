@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Reports — Analyse</title>
+<style>
+  :root { --bg:#15171c; --card:#1f232b; --text:#e8e8e8; --muted:#9aa0aa; --accent:#5aa9ff; --bad:#ff6b6b; --warn:#ffb84d; --ok:#7bd88f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:16px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; padding:10px 12px; border-radius:8px; border:1px solid #333; background:#111; color:var(--text); font-size:15px; }
+  button { padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#000; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tab { background:#2a2f3a; color:var(--text); }
+  .tab.active { background:var(--accent); color:#000; }
+  .players { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .player b { font-size:17px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .result { font-size:26px; font-weight:700; }
+  svg { width:100%; height:auto; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:6px 8px; border-bottom:1px solid #2c313b; text-align:left; }
+  th { color:var(--muted); font-weight:500; }
+  .tag { padding:2px 8px; border-radius:20px; font-size:12px; font-weight:600; }
+  .t-bad { background:var(--bad); color:#000; }
+  .t-err { background:var(--warn); color:#000; }
+  .t-inac { background:#4a5162; }
+  .moments li { margin-bottom:6px; }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:12px; max-height:600px; overflow:auto; background:#111; padding:12px; border-radius:8px; }
+  .hidden { display:none; }
+  #status { margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>♟️ Match Reports — Analyse de partie</h1>
+
+  <div class="card">
+    <form id="form">
+      <input id="gameId" placeholder="ID Lichess (8 caractères) ou lien de la partie" value="ibV3j65S">
+      <button id="btn">Analyser</button>
+    </form>
+    <div id="status" class="muted"></div>
+  </div>
+
+  <div id="output" class="hidden">
+    <div class="tabs">
+      <button class="tab active" data-view="human">Vue lisible</button>
+      <button class="tab" data-view="raw">JSON brut</button>
+    </div>
+
+    <div id="human">
+      <div class="card players" id="players"></div>
+      <div class="card">
+        <div class="muted" style="margin-bottom:8px">Évaluation (haut = Blancs mieux, bas = Noirs mieux)</div>
+        <div id="chart"></div>
+      </div>
+      <div class="card">
+        <b>Moments clés</b>
+        <ul class="moments" id="moments"></ul>
+      </div>
+      <div class="card">
+        <b>Tous les coups</b>
+        <table><thead><tr><th>#</th><th>Joueur</th><th>Coup</th><th>Éval.</th><th></th></tr></thead>
+        <tbody id="moves"></tbody></table>
+      </div>
+    </div>
+
+    <div id="raw" class="hidden card"><pre id="json"></pre></div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Crée un élément HTML avec du texte (textContent = pas de risque d'injection)
+function el(tag, text, className) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (className) e.className = className;
+  return e;
+}
+
+// Accepte "ibV3j65S" ou "https://lichess.org/game/ibV3j65S"
+function extractId(value) {
+  const v = value.trim().replace(/\/+$/, '');
+  return v.split('/').pop().slice(0, 8);
+}
+
+// cp -> texte lisible : +1.2 / -0.5 / #3
+function fmtEval(e) {
+  if (e.mate !== null && e.mate !== undefined) return e.mate === 0 ? 'mat' : (e.mate > 0 ? '#' : '-#') + Math.abs(e.mate);
+  return (e.cp > 0 ? '+' : '') + (e.cp / 100).toFixed(1);
+}
+
+const clamp = (cp) => Math.max(-1000, Math.min(1000, cp));
+
+// Combien le joueur a perdu avec son coup (en centipions)
+function classify(evals) {
+  return evals.slice(1).map((e, i) => {
+    const before = clamp(evals[i].cp), after = clamp(e.cp);
+    const loss = e.side === 'white' ? before - after : after - before;
+    let label = null;
+    if (loss >= 300) label = ['Gaffe', 't-bad'];
+    else if (loss >= 150) label = ['Erreur', 't-err'];
+    else if (loss >= 70) label = ['Imprécision', 't-inac'];
+    return { ...e, loss, label };
+  });
+}
+
+function drawChart(evals) {
+  const W = 900, H = 220, mid = H / 2;
+  const x = (i) => (i / Math.max(evals.length - 1, 1)) * W;
+  const y = (cp) => mid - (clamp(cp) / 1000) * (mid - 10);
+  const pts = evals.map((e, i) => `${x(i).toFixed(1)},${y(e.cp).toFixed(1)}`).join(' ');
+  const area = `0,${H} ${pts} ${W},${H}`; // blanc sous la courbe = part des Blancs
+  $('chart').innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}">
+      <rect width="${W}" height="${H}" fill="#2b2f38"/>
+      <polygon points="${area}" fill="rgba(255,255,255,.8)"/>
+      <line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="#888" stroke-dasharray="4 4"/>
+      <polyline points="${pts}" fill="none" stroke="${'#5aa9ff'}" stroke-width="2"/>
+    </svg>`;
+}
+
+function render(data) {
+  const { match, analysis } = data;
+  const [w, b] = match.participants;
+  const moves = classify(analysis.evaluations);
+
+  // Joueurs + résultat
+  const players = $('players');
+  players.replaceChildren();
+  const pw = el('div', '', 'player'); pw.append(el('b', '⚪ ' + w.name), el('div', `Blancs · ${w.rating ?? '?'}`, 'muted'));
+  const mid = el('div'); mid.style.textAlign = 'center';
+  mid.append(el('div', match.result, 'result'), el('div', match.meta.opening || '', 'muted'));
+  const pb = el('div', '', 'player'); pb.style.textAlign = 'right';
+  pb.append(el('b', b.name + ' ⚫'), el('div', `Noirs · ${b.rating ?? '?'}`, 'muted'));
+  players.append(pw, mid, pb);
+
+  drawChart(analysis.evaluations);
+
+  // Moments clés : les 3 plus gros coups perdants
+  const ul = $('moments'); ul.replaceChildren();
+  const worst = moves.filter((m) => m.label).sort((a, c) => c.loss - a.loss).slice(0, 3);
+  if (!worst.length) ul.append(el('li', 'Aucune grosse erreur détectée.'));
+  for (const m of worst) {
+    const who = m.side === 'white' ? w.name : b.name;
+    ul.append(el('li', `Coup ${Math.ceil(m.index / 2)} — ${who} joue ${m.san} : ${m.label[0].toLowerCase()} (perd ~${(m.loss / 100).toFixed(1)} pion). Éval. après : ${fmtEval(m)}`));
+  }
+
+  // Tableau des coups
+  const tbody = $('moves'); tbody.replaceChildren();
+  for (const m of moves) {
+    const tr = el('tr');
+    const tag = el('td');
+    if (m.label) tag.append(el('span', m.label[0], 'tag ' + m.label[1]));
+    tr.append(el('td', Math.ceil(m.index / 2)), el('td', m.side === 'white' ? '⚪ Blancs' : '⚫ Noirs'), el('td', m.san), el('td', fmtEval(m)), tag);
+    tbody.append(tr);
+  }
+
+  $('json').textContent = JSON.stringify(data, null, 2);
+  $('output').classList.remove('hidden');
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = extractId($('gameId').value);
+  if (!id) return;
+  $('btn').disabled = true;
+  $('status').textContent = 'Analyse Stockfish en cours… (10–30 secondes)';
+  try {
+    const res = await fetch(`/analyze/${id}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    render(data);
+    $('status').textContent = '';
+  } catch (err) {
+    $('status').textContent = 'Erreur : ' + err.message;
+  } finally {
+    $('btn').disabled = false;
+  }
+});
+
+// Onglets : vue lisible / JSON brut
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
+  $('human').classList.toggle('hidden', t.dataset.view !== 'human');
+  $('raw').classList.toggle('hidden', t.dataset.view !== 'raw');
+}));
+</script>
+</body>
+</html>

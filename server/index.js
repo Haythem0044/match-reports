@@ -7,6 +7,7 @@ import { analyzeChess } from './analysis/chess.js';
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(express.static(new URL('./public', import.meta.url).pathname)); // la page web
 
 // Récupère une partie Lichess et la met au format unifié
 async function loadMatch(id) {
