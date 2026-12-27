@@ -84,6 +84,7 @@ Then open **http://localhost:3001** and click **Analyser**.
 - [x] Interactive board and evaluation chart
 - [ ] AI-written match article (LLM)
 - [ ] Online deployment
+- [ ] Football and basketball adapters
 
 ---
 

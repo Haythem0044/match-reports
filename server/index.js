@@ -3,10 +3,13 @@ import cors from 'cors';
 import { fetchLichessGame, parseHeaders, toEvents } from './adapters/chess.js';
 import { createMatch } from './core/schema.js';
 import { analyzeChess } from './analysis/chess.js';
+import { buildPrompt } from './writer/prompt.js';
+import { writeArticle } from './writer/llm.js';
+import { verifyArticle } from './writer/verify.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 app.use(express.static(new URL('./public', import.meta.url).pathname)); // la page web
 
 // Récupère une partie Lichess et la met au format unifié
@@ -23,7 +26,7 @@ async function loadMatch(id) {
       { side: 'black', name: h.Black, rating: Number(h.BlackElo) || null },
     ],
     result: h.Result || null,
-    meta: { opening: h.Opening || null, timeControl: h.TimeControl || null },
+    meta: { opening: h.Opening || null, timeControl: h.TimeControl || null, termination: h.Termination || null },
     events: toEvents(pgn),
   });
 }
@@ -46,6 +49,21 @@ app.get('/analyze/:id', async (req, res) => {
     const match = await loadMatch(req.params.id);
     const analysis = await analyzeChess(match, { depth });
     res.json({ match, analysis });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// J4 : l'IA écrit l'article à partir de la partie + de l'analyse déjà calculée
+// (le navigateur renvoie les données, pour ne pas relancer Stockfish)
+app.post('/report', async (req, res) => {
+  try {
+    const { match, analysis, lang = 'fr' } = req.body || {};
+    if (!match || !analysis) return res.status(400).json({ error: 'Il faut match et analysis.' });
+    const prompt = buildPrompt(match, analysis, lang);
+    const article = await writeArticle(prompt);
+    const check = verifyArticle(article.text, match);
+    res.json({ ...article, check });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

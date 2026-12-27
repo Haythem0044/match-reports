@@ -57,6 +57,11 @@
   .now-comment { color:var(--text); line-height:1.5; }
   tr.clickable { cursor:pointer; } tr.clickable:hover { background:#262b34; }
   tr.current { background:#2f3644 !important; }
+  .article-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .article-head select { padding:9px; border-radius:8px; background:#111; color:var(--text); border:1px solid #333; }
+  #article h2 { font-size:22px; margin:16px 0 8px; }
+  #article p { line-height:1.65; margin:0 0 12px; }
+  .check-ok { color:var(--ok); } .check-bad { color:var(--warn); }
   .hidden { display:none; }
   #status { margin-top:8px; }
 </style>
@@ -81,6 +86,20 @@
 
     <div id="human">
       <div class="card players" id="players"></div>
+      <div class="card">
+        <div class="article-head">
+          <b style="flex:1">📰 Article (IA)</b>
+          <select id="lang">
+            <option value="fr">Français</option>
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
+          <button id="btnArticle">Générer l'article</button>
+        </div>
+        <div id="articleStatus" class="muted" style="margin-top:8px"></div>
+        <div id="article"></div>
+        <div id="articleCheck" class="muted"></div>
+      </div>
       <div class="card">
         <div class="muted" style="margin-bottom:8px">Évaluation (haut = Blancs mieux, bas = Noirs mieux)</div>
         <div id="chart"></div>
@@ -162,6 +181,7 @@ const ORDER = [
 function badge(m) {
   return el('span', `${m.symbol} ${m.label}`, 'tag c-' + m.category);
 }
+
 
 // ---------------- Échiquier ----------------
 const PIECES = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -250,6 +270,8 @@ function drawChart(evals) {
 }
 
 function render(data) {
+  DATA = data;
+  $('article').replaceChildren(); $('articleCheck').textContent = ''; $('articleStatus').textContent = '';
   const { match, analysis } = data;
   const [w, b] = match.participants;
   const moves = analysis.evaluations.slice(1);
@@ -321,6 +343,43 @@ $('form').addEventListener('submit', async (e) => {
     $('status').textContent = 'Erreur : ' + err.message;
   } finally {
     $('btn').disabled = false;
+  }
+});
+
+
+// ---------------- Article IA ----------------
+let DATA = null;
+
+$('btnArticle').addEventListener('click', async () => {
+  if (!DATA) return;
+  $('btnArticle').disabled = true;
+  $('articleStatus').textContent = "L'IA écrit l'article… (5–15 secondes)";
+  $('article').replaceChildren(); $('articleCheck').textContent = '';
+  try {
+    const res = await fetch('/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match: DATA.match, analysis: DATA.analysis, lang: $('lang').value }),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || res.status);
+
+    // 1re ligne = titre, le reste = paragraphes
+    const [title, ...rest] = out.text.split('\n').filter((l) => l.trim());
+    $('article').append(el('h2', title.replace(/^#+\s*/, '').replace(/\*\*/g, '')));
+    rest.forEach((para) => $('article').append(el('p', para.replace(/\*\*/g, ''))));
+
+    // Vérification : les coups cités existent-ils dans la partie ?
+    const c = out.check;
+    $('articleCheck').className = c.ok ? 'check-ok' : 'check-bad';
+    $('articleCheck').textContent = c.ok
+      ? `✓ Vérifié : ${c.cited.length} coup(s) cité(s), tous présents dans la partie.`
+      : `⚠ Attention : coup(s) cité(s) introuvable(s) dans la partie : ${c.unknown.join(', ')}`;
+    $('articleStatus').textContent = `Modèle : ${out.model}`;
+  } catch (err) {
+    $('articleStatus').textContent = 'Erreur : ' + err.message;
+  } finally {
+    $('btnArticle').disabled = false;
   }
 });
 

@@ -231,7 +231,7 @@ export async function analyzeChess(match, { depth = 12 } = {}) {
 
       counts[ev.side][category] = (counts[ev.side][category] || 0) + 1;
       evaluations.push({
-                index: ev.index, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
+        index: ev.index, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
         loss, category, ...CATEGORIES[category], bestSan, comment,
       });
     }
@@ -245,5 +245,7 @@ export async function analyzeChess(match, { depth = 12 } = {}) {
     ...moves.filter((m) => ['brilliant', 'great'].includes(m.category)),
     ...moves.filter((m) => ['blunder', 'mistake'].includes(m.category))
       .sort((a, b) => b.loss - a.loss).slice(0, 3),
-  ].sort((a, b) => a.index - b.index);  return { depth, evaluations, counts, keyMoments };
+  ].sort((a, b) => a.index - b.index);
+
+  return { depth, evaluations, counts, keyMoments };
 }
