@@ -62,7 +62,7 @@ app.post('/report', async (req, res) => {
     if (!match || !analysis) return res.status(400).json({ error: 'Il faut match et analysis.' });
     const prompt = buildPrompt(match, analysis, lang);
     const article = await writeArticle(prompt);
-    const check = verifyArticle(article.text, match);
+    const check = verifyArticle(article.text, match, analysis);
     res.json({ ...article, check });
   } catch (err) {
     res.status(500).json({ error: err.message });

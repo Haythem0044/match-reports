@@ -261,7 +261,10 @@ function findMove(num, dots, san) {
     if (hit) return hit;
   }
   const all = EVALS.filter((e) => e.san && bare(e.san) === san);
-  return all.length === 1 ? all[0].index : null; // plusieurs fois le même coup : on ne devine pas
+  if (all.length === 1) return all[0].index;
+  // Joué plusieurs fois : on prend celui des moments clés, s'il est seul
+  const key = all.filter((e) => DATA.analysis.keyMoments.some((k) => k.index === e.index));
+  return key.length === 1 ? key[0].index : null;
 }
 
 function linkMoves(text) {
