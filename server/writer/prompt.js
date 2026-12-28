@@ -56,7 +56,12 @@ export function gamePhases(evals) {
 // "39...Rxg3" : numéro + coup, comme dans un journal d'échecs
 const cite = (m) => `${moveNo(m)}${m.san}`;
 
-const score = (cp) => (cp >= 10000 ? 'mat forcé pour les Blancs' : cp <= -10000 ? 'mat forcé pour les Noirs' : pawns(cp));
+// Écrit le camp en toutes lettres : avec un simple « +1,8 », le LLM se trompe de camp
+function score(cp) {
+  if (Math.abs(cp) >= 10000) return `mat forcé pour les ${cp > 0 ? 'Blancs' : 'Noirs'}`;
+  if (Math.abs(cp) < 30) return 'égalité';
+  return `${cp > 0 ? 'Blancs' : 'Noirs'} mieux de ${(Math.min(1000, Math.abs(cp)) / 100).toFixed(1).replace('.', ',')} pion${Math.abs(cp) >= 200 ? 's' : ''}`;
+}
 
 // "60+0" -> "1 minute par joueur, sans incrément"
 function clock(timeControl) {
@@ -86,7 +91,7 @@ export function buildPrompt(match, analysis, lang = 'fr') {
 
   const keyMoments = analysis.keyMoments.map((m) => {
     const who = m.side === 'white' ? w.name : b.name;
-    return `- ${cite(m)} (${who}) — [${m.label}] ${m.comment} Éval. après : ${score(m.cp)}.`;
+    return `- ${cite(m)} (${who}) — [${m.label}] ${m.comment} Après ce coup : ${score(m.cp)}.`;
   }).join('\n') || '- aucun';
 
   const phases = gamePhases(analysis.evaluations).map((p, i, all) => {
@@ -94,9 +99,13 @@ export function buildPrompt(match, analysis, lang = 'fr') {
       : p.leader === 'black' ? `avantage aux Noirs (${b.name})` : 'position équilibrée';
     const start = i === 0 ? 'Du début' : `À partir de ${cite(p.first)}`;
     const end = i === all.length - 1 ? "jusqu'à la fin de la partie" : `jusqu'à ${cite(p.last)}`;
-    return `- ${start} ${end} : ${who}, évaluation entre ${score(p.min)} et ${score(p.max)}`;
+    return `- ${start} ${end} : ${who} (selon les coups : de « ${score(p.min)} » à « ${score(p.max)} »)`;
   }).join('\n');
   const player = (p) => `${p.name}, classement ${p.rating ?? 'inconnu'}${p.title ? `, titre : ${p.title}` : ''}`;
+
+  // Le vrai tournant : le début de la dernière phase
+  const all = gamePhases(analysis.evaluations);
+  const turning = all.length > 1 ? `Le tournant est ${cite(all.at(-1).first)}, début de la dernière phase.` : 'Le même camp est resté mieux, ou la partie est restée équilibrée : pas de tournant.';
 
   const facts = `
 PARTIE
@@ -116,11 +125,9 @@ QUALITÉ DES COUPS (Stockfish)
 MOMENTS CLÉS
 ${keyMoments}
 
-PHASES DE LA PARTIE (+ = Blancs mieux, en pions)
+PHASES DE LA PARTIE
 ${phases}
-
-LISTE DES COUPS
-${moves.map((m) => `${m.side === 'white' ? moveNo(m) + ' ' : ''}${m.san}`).join(' ')}
+${turning}
 `.trim();
 
   const system = `Tu es un journaliste sportif spécialisé en échecs.
@@ -133,7 +140,7 @@ RÈGLES STRICTES :
 5. Qui mène : suis exactement les PHASES DE LA PARTIE, avec leurs limites (de quel coup à quel coup). Un avantage qui dure jusqu'à la fin n'est pas « bref ».
 6. Titres (grand maître, FM...) : seulement si le titre est donné. FM = maître FIDE, IM = maître international, GM = grand maître.
 7. Type de partie : utilise le mot donné (bullet, blitz, rapide...), pas un autre.
-8. N'explique pas les raisons tactiques d'un coup : elles ne sont pas dans les données.
+8. Ne raconte aucune action qui n'est pas dans les données : pas d'échange, de retraite, d'infiltration, d'attaque ou de pièce sacrifiée que tu devines. Si le début n'a pas de moment clé, dis seulement qui était mieux.
 9. Les évaluations et les pertes sont en PIONS (unité de mesure). N'écris jamais « pièces » à la place de « pions ».
 10. Compte en « coups », jamais en « demi-coups » ou « moitiés de coup ».
 11. Si un joueur n'a pas de titre, n'en parle pas.
@@ -149,5 +156,23 @@ Format :
 DONNÉES :
 ${facts}`;
 
+  return { system, user, facts };
+}
+
+// Deuxième passage : un « rédacteur en chef » compare l'article avec les données
+export function buildReviewPrompt(article, facts, warnings, lang = 'fr') {
+  const system = `Tu es rédacteur en chef et vérificateur de faits pour un journal d'échecs.
+Compare chaque phrase de l'article avec les DONNÉES, puis réécris l'article corrigé.
+- Une phrase que les données ne prouvent pas : supprime-la ou corrige-la.
+- Vérifie surtout : quel camp est mieux et de combien, quel coup est le tournant, qui a joué le coup, comment la partie finit, et le titre.
+- Le titre ne doit rien affirmer de faux : un joueur mieux pendant presque toute la partie n'a pas été « écrasé ».
+- N'ajoute aucun fait nouveau. Garde le style vivant, la langue et les coups avec leur numéro (18.Bxg5, 39...Rxg3).
+- Compte en « coups », jamais en « demi-coups », « moitié de coup » ou « moitié de partie ».
+Réponds UNIQUEMENT avec l'article final : première ligne le titre, puis les paragraphes. Aucun commentaire.`;
+  const user = `ARTICLE (à garder en ${LANGS[lang] || 'français'}) :
+${article}
+${warnings.length ? `\nERREURS DÉJÀ TROUVÉES :\n${warnings.map((x) => `- ${x}`).join('\n')}\n` : ''}
+DONNÉES :
+${facts}`;
   return { system, user };
 }

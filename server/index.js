@@ -3,7 +3,7 @@ import cors from 'cors';
 import { fetchLichessGame, parseHeaders, toEvents } from './adapters/chess.js';
 import { createMatch } from './core/schema.js';
 import { analyzeChess } from './analysis/chess.js';
-import { buildPrompt, timeClass } from './writer/prompt.js';
+import { buildPrompt, buildReviewPrompt, timeClass } from './writer/prompt.js';
 import { writeArticle } from './writer/llm.js';
 import { verifyArticle } from './writer/verify.js';
 
@@ -61,9 +61,19 @@ app.post('/report', async (req, res) => {
     const { match, analysis, lang = 'fr' } = req.body || {};
     if (!match || !analysis) return res.status(400).json({ error: 'Il faut match et analysis.' });
     const prompt = buildPrompt(match, analysis, lang);
-    const article = await writeArticle(prompt);
+    // 1er passage : écrire. 2e passage : relire avec les données et corriger.
+    const draft = await writeArticle(prompt);
+    let article = draft;
+    let reviewed = false;
+    try {
+      const { warnings } = verifyArticle(draft.text, match, analysis);
+      const final = await writeArticle(buildReviewPrompt(draft.text, prompt.facts, warnings, lang));
+      if (final.text) { article = final; reviewed = true; }
+    } catch (err) {
+      console.warn('Relecture impossible, on garde le premier jet :', err.message);
+    }
     const check = verifyArticle(article.text, match, analysis);
-    res.json({ ...article, check });
+    res.json({ ...article, reviewed, check });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -294,7 +294,7 @@ function showArticle(out, lang) {
   const c = out.check;
   $('articleCheck').className = c.ok ? 'check' : 'check bad';
   $('articleCheck').textContent = c.ok
-    ? `Vérifié : ${c.cited.length} coups cités, type de partie et titres corrects.`
+    ? `Coups, numéros, type de partie et titres vérifiés.${out.reviewed ? ' Article relu par l\'IA.' : ''} Le récit peut encore contenir une erreur.`
     : `À corriger : ${c.warnings.join(' ; ')}.`;
   $('articleStatus').textContent = `Écrit par ${out.model}. Clique sur un coup pour le voir sur l'échiquier.`;
 }
@@ -302,7 +302,7 @@ function showArticle(out, lang) {
 $('btnArticle').addEventListener('click', async () => {
   const lang = $('lang').value;
   $('btnArticle').disabled = true;
-  $('articleStatus').textContent = 'L\'article est en cours d\'écriture, encore quelques secondes.';
+  $('articleStatus').textContent = 'L\'article est en cours d\'écriture, puis relu. Environ 10 secondes.';
   $('articleCheck').textContent = '';
   try {
     const res = await fetch('/report', {

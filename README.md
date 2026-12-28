@@ -18,7 +18,7 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 - **Moves cited in the article are clickable** and show the position on the board
 - **Light and dark themes**, works on mobile
 - **Key moments** and a **summary table** of move quality for each player
-- **AI-written article** (French, Spanish or English) built only from the computed data, then checked against it: cited moves, time control and player titles
+- **AI-written article** (French, Spanish or English) built only from the computed data, then reviewed in a second LLM pass and checked by code: cited moves, move numbers, time control and player titles
 - **Raw JSON view** for developers
 
 ---

@@ -42,6 +42,10 @@ export function verifyArticle(text, match, analysis) {
     warnings.push('une perte est donnée en « pièces » : l\'évaluation est en pions');
   }
 
+  if (/moiti[ée]s? de (partie|coup)|demi-coup|moiti[ée]-coup/i.test(text)) {
+    warnings.push('« moitié » ou « demi-coup » : il faut compter en coups');
+  }
+
   const real = timeClass(match.meta?.timeControl);
   if (real) {
     for (const [name, re] of Object.entries(TIME_WORDS)) {
