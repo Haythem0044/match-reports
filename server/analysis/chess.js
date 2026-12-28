@@ -132,7 +132,7 @@ function isSacrifice(chess, ev, gained) {
 }
 
 // Classe un coup dans une catégorie
-function classifyMove({ before, after, side, played, sacrifice }) {
+function classifyMove({ before, after, side, played, sacrifice, recapture, inCheck }) {
   const s = side === 'white' ? 1 : -1;               // pour voir du côté du joueur
   const evalBefore = s * clamp(before.cp);
   const evalAfter = s * clamp(after.cp);
@@ -145,7 +145,7 @@ function classifyMove({ before, after, side, played, sacrifice }) {
   else if (loss >= 150) category = 'mistake';
   else if (loss >= 60) category = 'inaccuracy';
   else if (sacrifice && loss <= 20 && evalBefore < 600 && evalAfter > -200) category = 'brilliant';
-  else if ((isBest || loss <= 5) && gap >= 150) category = 'great';  // le seul bon coup
+  else if (!recapture && !inCheck && (isBest || loss <= 5) && gap >= 150) category = 'great';  // le seul bon coup (reprendre une pièce ou parer un échec est souvent forcé, donc pas « génial »)
   else if (isBest || loss <= 5) category = 'best';
   else if (loss <= 20) category = 'excellent';
   else category = 'good';
@@ -166,7 +166,7 @@ function uciToSan(chess, uci) {
 }
 
 const pions = (cp) => {
-  const n = (cp / 100).toFixed(1);
+  const n = (cp / 100).toFixed(1).replace('.', ',');
   return `${n} pion${cp >= 200 ? 's' : ''}`;
 };
 
@@ -214,17 +214,21 @@ export async function analyzeChess(match, { depth = 12 } = {}) {
   try {
     evaluations.push({ index: 0, san: null, side: null, fen: chess.fen(), ...(await evalPosition(engine, chess, depth)) });
 
+    let previous = null; // le coup d'avant, pour reconnaître une reprise
     for (const ev of match.events) {
+      const recapture = ev.type === 'capture' && previous?.type === 'capture' && previous.to === ev.to;
+      previous = ev;
       const before = evaluations[evaluations.length - 1];
       const target = chess.get(ev.to);
       const gained = target ? VALUE[target.type] : 0;
       const bestSan = uciToSan(chess, before.bestMove);
 
+      const inCheck = chess.isCheck();
       chess.move(ev.san);
       const sacrifice = isSacrifice(chess, ev, gained);
       const after = await evalPosition(engine, chess, depth);
       const { category, loss } = classifyMove({
-        before, after, side: ev.side, played: ev.from + ev.to, sacrifice,
+        before, after, side: ev.side, played: ev.from + ev.to, sacrifice, recapture, inCheck,
       });
 
       const comment = commentMove({ category, loss, san: ev.san, bestSan, before, after });

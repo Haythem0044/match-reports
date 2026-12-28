@@ -3,392 +3,103 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Match Reports — Analyse</title>
-<style>
-  :root { --bg:#15171c; --card:#1f232b; --text:#e8e8e8; --muted:#9aa0aa; --accent:#5aa9ff; --bad:#ff6b6b; --warn:#ffb84d; --ok:#7bd88f; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
-  h1 { font-size: 22px; margin: 0 0 16px; }
-  .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:16px; }
-  form { display:flex; gap:8px; }
-  input { flex:1; padding:10px 12px; border-radius:8px; border:1px solid #333; background:#111; color:var(--text); font-size:15px; }
-  button { padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#000; font-weight:600; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:wait; }
-  .tabs { display:flex; gap:8px; margin-bottom:16px; }
-  .tab { background:#2a2f3a; color:var(--text); }
-  .tab.active { background:var(--accent); color:#000; }
-  .players { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
-  .player b { font-size:17px; }
-  .muted { color:var(--muted); font-size:14px; }
-  .result { font-size:26px; font-weight:700; }
-  svg { width:100%; height:auto; display:block; }
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  td, th { padding:6px 8px; vertical-align:top; border-bottom:1px solid #2c313b; text-align:left; }
-  th { color:var(--muted); font-weight:500; }
-  .tag { padding:2px 8px; border-radius:20px; font-size:12px; font-weight:600; }
-  .c-brilliant { background:#1baca6; color:#000; }
-  .c-great { background:#5c8bb0; color:#000; }
-  .c-best { background:#81b64c; color:#000; }
-  .c-excellent { background:#a3c26f; color:#000; }
-  .c-good { background:#4a5162; }
-  .c-inaccuracy { background:#f7c631; color:#000; }
-  .c-mistake { background:#ffa459; color:#000; }
-  .c-blunder { background:#fa412d; color:#000; }
-  .summary td:not(:first-child), .summary th:not(:first-child) { text-align:center; }
-  .moments li { margin-bottom:6px; }
-  pre { white-space:pre-wrap; word-break:break-word; font-size:12px; max-height:600px; overflow:auto; background:#111; padding:12px; border-radius:8px; }
-  .game { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
-  .board-wrap { display:flex; gap:8px; }
-  .evalbar { width:18px; background:#333; border-radius:4px; overflow:hidden; display:flex; flex-direction:column-reverse; }
-  .evalbar div { background:#eee; transition:height .25s; }
-  .board { display:grid; grid-template-columns:repeat(8, 1fr); grid-template-rows:repeat(8, 1fr); width:min(420px, 80vw); aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; }
-  .sq { position:relative; display:flex; align-items:center; justify-content:center; font-size:min(42px, 8.5vw); line-height:1; }
-  .sq.light { background:#f0d9b5; } .sq.dark { background:#b58863; }
-  .sq.hl.light { background:#cdd26a; } .sq.hl.dark { background:#aaa23a; }
-  .sq .coord { position:absolute; font-size:10px; color:rgba(0,0,0,.55); }
-  .sq .file { right:3px; bottom:1px; } .sq .rank { left:3px; top:1px; }
-  .pw { color:#fff; text-shadow:0 0 2px #000, 0 0 1px #000, 0 0 1px #000; }
-  .pb { color:#111; text-shadow:0 0 1px #fff8; }
-  .side { flex:1; min-width:260px; }
-  .controls { display:flex; gap:6px; margin:12px 0; }
-  .controls button { background:#2a2f3a; color:var(--text); font-size:18px; padding:6px 14px; }
-  .now { font-size:18px; font-weight:600; margin-bottom:6px; }
-  .now-comment { color:var(--text); line-height:1.5; }
-  tr.clickable { cursor:pointer; } tr.clickable:hover { background:#262b34; }
-  tr.current { background:#2f3644 !important; }
-  .article-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .article-head select { padding:9px; border-radius:8px; background:#111; color:var(--text); border:1px solid #333; }
-  #article h2 { font-size:22px; margin:16px 0 8px; }
-  #article p { line-height:1.65; margin:0 0 12px; }
-  .check-ok { color:var(--ok); } .check-bad { color:var(--warn); }
-  .hidden { display:none; }
-  #status { margin-top:8px; }
-</style>
+<meta name="description" content="Analyse une partie Lichess avec Stockfish et écris le compte rendu du match.">
+<title>Match Reports</title>
+<link rel="icon" href="pieces/bN.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Applique le thème choisi avant l'affichage (évite un flash)
+  try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+</script>
 </head>
 <body>
-<main>
-  <h1>♟️ Match Reports — Analyse de partie</h1>
-
-  <div class="card">
-    <form id="form">
-      <input id="gameId" placeholder="ID Lichess (8 caractères) ou lien de la partie" value="ibV3j65S">
-      <button id="btn">Analyser</button>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/"><img src="pieces/wN.svg" alt="" width="34" height="34">Match Reports</a>
+    <form id="form" class="search">
+      <label class="sr" for="gameId">Lien ou identifiant d'une partie Lichess</label>
+      <input id="gameId" placeholder="Lien ou identifiant Lichess" value="ibV3j65S" autocomplete="off" spellcheck="false">
+      <button id="btn" class="primary">Analyser</button>
     </form>
-    <div id="status" class="muted"></div>
+    <button id="theme" class="ghost" type="button">Thème sombre</button>
   </div>
+</header>
 
-  <div id="output" class="hidden">
-    <div class="tabs">
-      <button class="tab active" data-view="human">Vue lisible</button>
-      <button class="tab" data-view="raw">JSON brut</button>
-    </div>
+<main class="wrap">
+  <section class="score" id="score" aria-live="polite">
+    <h1 id="headline">Colle une partie, lis le match.</h1>
+    <p id="subline">Stockfish évalue chaque coup, puis l'IA écrit le compte rendu.</p>
+  </section>
 
-    <div id="human">
-      <div class="card players" id="players"></div>
-      <div class="card">
-        <div class="article-head">
-          <b style="flex:1">📰 Article (IA)</b>
-          <select id="lang">
-            <option value="fr">Français</option>
-            <option value="es">Español</option>
-            <option value="en">English</option>
-          </select>
-          <button id="btnArticle">Générer l'article</button>
+  <div class="layout">
+    <section class="stage" aria-label="Échiquier">
+      <div class="plate" id="plateTop"></div>
+      <div class="board-row">
+        <div class="evalbar" id="evalbar" aria-hidden="true"><div id="evalfill"></div></div>
+        <div class="board" id="board"></div>
+      </div>
+      <div class="plate" id="plateBottom"></div>
+
+      <div class="controls" id="controls" hidden>
+        <button data-go="first" aria-label="Début de la partie"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+        <button data-go="prev" aria-label="Coup précédent"><svg viewBox="0 0 24 24"><path d="M16 5l-9 7 9 7z"/></svg></button>
+        <button data-go="next" aria-label="Coup suivant"><svg viewBox="0 0 24 24"><path d="M8 5l9 7-9 7z"/></svg></button>
+        <button data-go="last" aria-label="Fin de la partie"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
+        <button id="flip" class="flip" type="button">Retourner</button>
+      </div>
+      <div class="now" id="now" aria-live="polite"></div>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <section class="intro" id="intro">
+      <h2>Comment ça marche</h2>
+      <ol>
+        <li>Ouvre une partie terminée sur <a href="https://lichess.org/tv" target="_blank" rel="noopener">lichess.org</a> et copie son lien.</li>
+        <li>Colle-le en haut de la page, puis clique sur Analyser. Un exemple est déjà rempli.</li>
+        <li>Lis l'article : chaque coup cité s'affiche sur l'échiquier quand tu cliques dessus.</li>
+      </ol>
+    </section>
+
+    <section class="panel" id="panel" hidden>
+      <div class="tabs" role="tablist" aria-label="Contenu">
+        <button role="tab" id="tab-article" aria-controls="view-article" aria-selected="true">Article</button>
+        <button role="tab" id="tab-moves" aria-controls="view-moves" aria-selected="false" tabindex="-1">Tous les coups</button>
+        <button role="tab" id="tab-json" aria-controls="view-json" aria-selected="false" tabindex="-1">JSON brut</button>
+      </div>
+
+      <div id="view-article" role="tabpanel" aria-labelledby="tab-article">
+        <div class="write">
+          <button id="btnArticle" class="primary" type="button">Écrire l'article</button>
+          <label>en
+            <select id="lang">
+              <option value="fr">français</option>
+              <option value="es">espagnol</option>
+              <option value="en">anglais</option>
+            </select>
+          </label>
         </div>
-        <div id="articleStatus" class="muted" style="margin-top:8px"></div>
-        <div id="article"></div>
-        <div id="articleCheck" class="muted"></div>
-      </div>
-      <div class="card">
-        <div class="muted" style="margin-bottom:8px">Évaluation (haut = Blancs mieux, bas = Noirs mieux)</div>
-        <div id="chart"></div>
-      </div>
-      <div class="card">
-        <b>Partie coup par coup</b>
-        <div class="game" style="margin-top:12px">
-          <div class="board-wrap">
-            <div class="evalbar" id="evalbar"><div id="evalfill"></div></div>
-            <div class="board" id="board"></div>
-          </div>
-          <div class="side">
-            <div class="controls">
-              <button data-go="first" title="Début">⏮</button>
-              <button data-go="prev" title="Précédent (←)">◀</button>
-              <button data-go="next" title="Suivant (→)">▶</button>
-              <button data-go="last" title="Fin">⏭</button>
-            </div>
-            <div class="now" id="nowTitle"></div>
-            <div id="nowBadge" style="margin-bottom:8px"></div>
-            <div class="now-comment" id="nowComment"></div>
-            <div class="muted" id="nowEval" style="margin-top:8px"></div>
-            <div class="muted" style="margin-top:14px">Astuce : flèches ← → du clavier, ou clique sur un coup du tableau.</div>
-          </div>
-        </div>
-      </div>
-      <div class="card">
-        <b>Résumé des coups</b>
-        <table class="summary"><thead><tr><th></th><th id="sumW"></th><th id="sumB"></th></tr></thead>
-        <tbody id="summary"></tbody></table>
-      </div>
-      <div class="card">
-        <b>Moments clés</b>
-        <ul class="moments" id="moments"></ul>
-      </div>
-      <div class="card">
-        <b>Tous les coups</b>
-        <table><thead><tr><th>#</th><th>Joueur</th><th>Coup</th><th>Éval.</th><th>Type</th><th>Commentaire</th></tr></thead>
-        <tbody id="moves"></tbody></table>
-      </div>
-    </div>
+        <p id="articleStatus" class="note" aria-live="polite"></p>
+        <article id="article"></article>
+        <p id="articleCheck" class="check"></p>
 
-    <div id="raw" class="hidden card"><pre id="json"></pre></div>
+        <h2>Moments clés</h2>
+        <div class="moves" id="moments"></div>
+
+        <h2>Qualité des coups</h2>
+        <div class="quality" id="quality"></div>
+      </div>
+
+      <div id="view-moves" role="tabpanel" aria-labelledby="tab-moves" hidden>
+        <div class="moves" id="moves"></div>
+      </div>
+
+      <div id="view-json" role="tabpanel" aria-labelledby="tab-json" hidden>
+        <pre id="json" tabindex="0"></pre>
+      </div>
+    </section>
   </div>
 </main>
 
-<script>
-const $ = (id) => document.getElementById(id);
-
-// Crée un élément HTML avec du texte (textContent = pas de risque d'injection)
-function el(tag, text, className) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (className) e.className = className;
-  return e;
-}
-
-// Accepte "ibV3j65S" ou "https://lichess.org/game/ibV3j65S"
-function extractId(value) {
-  const v = value.trim().replace(/\/+$/, '');
-  return v.split('/').pop().slice(0, 8);
-}
-
-// cp -> texte lisible : +1.2 / -0.5 / #3
-function fmtEval(e) {
-  if (e.mate !== null && e.mate !== undefined) return e.mate === 0 ? 'mat' : (e.mate > 0 ? '#' : '-#') + Math.abs(e.mate);
-  return (e.cp > 0 ? '+' : '') + (e.cp / 100).toFixed(1);
-}
-
-const clamp = (cp) => Math.max(-1000, Math.min(1000, cp));
-
-// Ordre d'affichage des catégories (calculées par le serveur)
-const ORDER = [
-  ['brilliant', 'Brillant', '!!'], ['great', 'Génial', '!'], ['best', 'Meilleur', '★'],
-  ['excellent', 'Excellent', '👍'], ['good', 'Bon', '✓'], ['inaccuracy', 'Imprécision', '?!'],
-  ['mistake', 'Erreur', '?'], ['blunder', 'Gaffe', '??'],
-];
-
-function badge(m) {
-  return el('span', `${m.symbol} ${m.label}`, 'tag c-' + m.category);
-}
-
-
-// ---------------- Échiquier ----------------
-const PIECES = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-let EVALS = [], PLAYERS = [], CURRENT = 0;
-
-// Lit une FEN et renvoie un tableau 8x8 (rangée 8 en premier)
-function parseFen(fen) {
-  return fen.split(' ')[0].split('/').map((row) => {
-    const cells = [];
-    for (const ch of row) {
-      if (/\d/.test(ch)) for (let i = 0; i < Number(ch); i++) cells.push(null);
-      else cells.push(ch);
-    }
-    return cells;
-  });
-}
-
-function drawBoard(e) {
-  const rows = parseFen(e.fen);
-  const board = $('board'); board.replaceChildren();
-  const files = 'abcdefgh';
-  rows.forEach((row, r) => row.forEach((p, f) => {
-    const name = files[f] + (8 - r);
-    const sq = el('div', '', 'sq ' + ((r + f) % 2 ? 'dark' : 'light'));
-    if (name === e.from || name === e.to) sq.classList.add('hl');
-    if (p) sq.append(el('span', PIECES[p.toLowerCase()], p === p.toUpperCase() ? 'pw' : 'pb'));
-    if (r === 7) sq.append(el('span', files[f], 'coord file'));
-    if (f === 0) sq.append(el('span', 8 - r, 'coord rank'));
-    board.append(sq);
-  }));
-  // Barre d'évaluation : % de blanc
-  const pct = 50 + (clamp(e.cp) / 1000) * 50;
-  $('evalfill').style.height = pct + '%';
-}
-
-function goTo(i) {
-  if (!EVALS.length) return;
-  CURRENT = Math.max(0, Math.min(EVALS.length - 1, i));
-  const e = EVALS[CURRENT];
-  drawBoard(e);
-  const [w, b] = PLAYERS;
-  if (CURRENT === 0) {
-    $('nowTitle').textContent = 'Position de départ';
-    $('nowBadge').replaceChildren();
-    $('nowComment').textContent = 'Clique sur ▶ pour jouer la partie coup par coup.';
-  } else {
-    const who = e.side === 'white' ? '⚪ ' + w.name : '⚫ ' + b.name;
-    const n = Math.ceil(e.index / 2) + (e.side === 'white' ? '.' : '...');
-    $('nowTitle').textContent = `${n} ${e.san} — ${who}`;
-    $('nowBadge').replaceChildren(badge(e));
-    $('nowComment').textContent = e.comment || '';
-  }
-  $('nowEval').textContent = 'Évaluation : ' + fmtEval(e);
-  document.querySelectorAll('#moves tr').forEach((tr) => tr.classList.toggle('current', Number(tr.dataset.i) === CURRENT));
-}
-
-document.querySelectorAll('[data-go]').forEach((btn) => btn.addEventListener('click', () => {
-  const go = btn.dataset.go;
-  goTo(go === 'first' ? 0 : go === 'last' ? EVALS.length - 1 : CURRENT + (go === 'next' ? 1 : -1));
-}));
-document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
-  if (e.key === 'ArrowRight') goTo(CURRENT + 1);
-  if (e.key === 'ArrowLeft') goTo(CURRENT - 1);
-});
-
-function drawChart(evals) {
-  const W = 900, H = 220, mid = H / 2;
-  const x = (i) => (i / Math.max(evals.length - 1, 1)) * W;
-  const y = (cp) => mid - (clamp(cp) / 1000) * (mid - 10);
-  const pts = evals.map((e, i) => `${x(i).toFixed(1)},${y(e.cp).toFixed(1)}`).join(' ');
-  const area = `0,${H} ${pts} ${W},${H}`; // blanc sous la courbe = part des Blancs
-  $('chart').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}">
-      <rect width="${W}" height="${H}" fill="#2b2f38"/>
-      <polygon points="${area}" fill="rgba(255,255,255,.8)"/>
-      <line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="#888" stroke-dasharray="4 4"/>
-      <polyline points="${pts}" fill="none" stroke="#5aa9ff" stroke-width="2"/>
-    </svg>`;
-  // Clic sur le graphique = aller à ce coup
-  $('chart').style.cursor = 'pointer';
-  $('chart').onclick = (ev) => {
-    const r = ev.currentTarget.getBoundingClientRect();
-    goTo(Math.round(((ev.clientX - r.left) / r.width) * (evals.length - 1)));
-  };
-}
-
-function render(data) {
-  DATA = data;
-  $('article').replaceChildren(); $('articleCheck').textContent = ''; $('articleStatus').textContent = '';
-  const { match, analysis } = data;
-  const [w, b] = match.participants;
-  const moves = analysis.evaluations.slice(1);
-
-  // Joueurs + résultat
-  const players = $('players');
-  players.replaceChildren();
-  const pw = el('div', '', 'player'); pw.append(el('b', '⚪ ' + w.name), el('div', `Blancs · ${w.rating ?? '?'}`, 'muted'));
-  const mid = el('div'); mid.style.textAlign = 'center';
-  mid.append(el('div', match.result, 'result'), el('div', match.meta.opening || '', 'muted'));
-  const pb = el('div', '', 'player'); pb.style.textAlign = 'right';
-  pb.append(el('b', b.name + ' ⚫'), el('div', `Noirs · ${b.rating ?? '?'}`, 'muted'));
-  players.append(pw, mid, pb);
-
-  drawChart(analysis.evaluations);
-  EVALS = analysis.evaluations; PLAYERS = match.participants;
-
-  // Résumé : combien de coups de chaque catégorie par joueur
-  $('sumW').textContent = '⚪ ' + w.name;
-  $('sumB').textContent = '⚫ ' + b.name;
-  const sum = $('summary'); sum.replaceChildren();
-  for (const [key, label, symbol] of ORDER) {
-    const tr = el('tr');
-    const name = el('td'); name.append(el('span', `${symbol} ${label}`, 'tag c-' + key));
-    tr.append(name, el('td', analysis.counts.white[key] || 0), el('td', analysis.counts.black[key] || 0));
-    sum.append(tr);
-  }
-
-  // Moments clés (choisis par le serveur)
-  const ul = $('moments'); ul.replaceChildren();
-  if (!analysis.keyMoments.length) ul.append(el('li', 'Aucun moment marquant.'));
-  for (const m of analysis.keyMoments) {
-    const who = m.side === 'white' ? w.name : b.name;
-    const li = el('li');
-    li.append(badge(m), document.createTextNode(` Coup ${Math.ceil(m.index / 2)} — ${who} joue ${m.san}. ${m.comment || ''}`));
-    ul.append(li);
-  }
-
-  // Tableau des coups
-  const tbody = $('moves'); tbody.replaceChildren();
-  for (const m of moves) {
-    const tr = el('tr', undefined, 'clickable');
-    tr.dataset.i = m.index;
-    tr.addEventListener('click', () => { goTo(m.index); $('board').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-    const tag = el('td');
-    tag.append(badge(m));
-    tr.append(el('td', Math.ceil(m.index / 2)), el('td', m.side === 'white' ? '⚪ Blancs' : '⚫ Noirs'), el('td', m.san), el('td', fmtEval(m)), tag, el('td', m.comment || '', 'muted'));
-    tbody.append(tr);
-  }
-
-  $('json').textContent = JSON.stringify(data, null, 2);
-  $('output').classList.remove('hidden');
-  goTo(0);
-}
-
-$('form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = extractId($('gameId').value);
-  if (!id) return;
-  $('btn').disabled = true;
-  $('status').textContent = 'Analyse Stockfish en cours… (10–30 secondes)';
-  try {
-    const res = await fetch(`/analyze/${id}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || res.status);
-    render(data);
-    $('status').textContent = '';
-  } catch (err) {
-    $('status').textContent = 'Erreur : ' + err.message;
-  } finally {
-    $('btn').disabled = false;
-  }
-});
-
-
-// ---------------- Article IA ----------------
-let DATA = null;
-
-$('btnArticle').addEventListener('click', async () => {
-  if (!DATA) return;
-  $('btnArticle').disabled = true;
-  $('articleStatus').textContent = "L'IA écrit l'article… (5–15 secondes)";
-  $('article').replaceChildren(); $('articleCheck').textContent = '';
-  try {
-    const res = await fetch('/report', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ match: DATA.match, analysis: DATA.analysis, lang: $('lang').value }),
-    });
-    const out = await res.json();
-    if (!res.ok) throw new Error(out.error || res.status);
-
-    // 1re ligne = titre, le reste = paragraphes
-    const [title, ...rest] = out.text.split('\n').filter((l) => l.trim());
-    $('article').append(el('h2', title.replace(/^#+\s*/, '').replace(/\*\*/g, '')));
-    rest.forEach((para) => $('article').append(el('p', para.replace(/\*\*/g, ''))));
-
-    // Vérification : les coups cités existent-ils dans la partie ?
-    const c = out.check;
-    $('articleCheck').className = c.ok ? 'check-ok' : 'check-bad';
-    $('articleCheck').textContent = c.ok
-      ? `✓ Vérifié : ${c.cited.length} coup(s) cité(s), tous présents dans la partie.`
-      : `⚠ Attention : coup(s) cité(s) introuvable(s) dans la partie : ${c.unknown.join(', ')}`;
-    $('articleStatus').textContent = `Modèle : ${out.model}`;
-  } catch (err) {
-    $('articleStatus').textContent = 'Erreur : ' + err.message;
-  } finally {
-    $('btnArticle').disabled = false;
-  }
-});
-
-// Onglets : vue lisible / JSON brut
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
-  $('human').classList.toggle('hidden', t.dataset.view !== 'human');
-  $('raw').classList.toggle('hidden', t.dataset.view !== 'raw');
-}));
-</script>
+<script src="app.js"></script>
 </body>
 </html>

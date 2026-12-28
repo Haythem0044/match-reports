@@ -3,7 +3,7 @@ import cors from 'cors';
 import { fetchLichessGame, parseHeaders, toEvents } from './adapters/chess.js';
 import { createMatch } from './core/schema.js';
 import { analyzeChess } from './analysis/chess.js';
-import { buildPrompt } from './writer/prompt.js';
+import { buildPrompt, timeClass } from './writer/prompt.js';
 import { writeArticle } from './writer/llm.js';
 import { verifyArticle } from './writer/verify.js';
 
@@ -22,11 +22,11 @@ async function loadMatch(id) {
     sourceId: id.slice(0, 8),
     date: h.UTCDate || h.Date || null,
     participants: [
-      { side: 'white', name: h.White, rating: Number(h.WhiteElo) || null },
-      { side: 'black', name: h.Black, rating: Number(h.BlackElo) || null },
+      { side: 'white', name: h.White, title: h.WhiteTitle || null, rating: Number(h.WhiteElo) || null },
+      { side: 'black', name: h.Black, title: h.BlackTitle || null, rating: Number(h.BlackElo) || null },
     ],
     result: h.Result || null,
-    meta: { opening: h.Opening || null, timeControl: h.TimeControl || null, termination: h.Termination || null },
+    meta: { opening: h.Opening || null, timeControl: h.TimeControl || null, timeClass: timeClass(h.TimeControl), termination: h.Termination || null },
     events: toEvents(pgn),
   });
 }

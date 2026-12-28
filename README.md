@@ -15,7 +15,10 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 - **Automatic comment on every move** (e.g. *"Mistake: loses ~2.2 pawns. Nf3 was better."*)
 - **Interactive board**: replay the game with buttons or ← → keys, with an evaluation bar
 - **Evaluation chart**: click anywhere to jump to that move
+- **Moves cited in the article are clickable** and show the position on the board
+- **Light and dark themes**, works on mobile
 - **Key moments** and a **summary table** of move quality for each player
+- **AI-written article** (French, Spanish or English) built only from the computed data, then checked against it: cited moves, time control and player titles
 - **Raw JSON view** for developers
 
 ---
@@ -33,7 +36,7 @@ Lichess API ──► adapter ──► unified format ──► Stockfish analy
 | `server/adapters/` | Fetches data from a source (Lichess today) and converts it |
 | `server/core/` | Unified match format shared by all sports |
 | `server/analysis/` | Talks to Stockfish (UCI), classifies moves, writes comments |
-| `server/writer/` | *(coming next)* LLM prompt to write a full match article |
+| `server/writer/` | Builds the prompt, calls the LLM and checks the article |
 | `server/public/` | The web interface (HTML/CSS/JS, no framework) |
 
 ---
@@ -45,12 +48,13 @@ Lichess API ──► adapter ──► unified format ──► Stockfish analy
 - **Stockfish** (chess engine, via the UCI protocol)
 - **Vanilla JavaScript** + SVG for the board and chart
 - **Lichess public API** (game data)
+- **Groq API** (free tier) with GPT-OSS 120B for the article, Claude as an alternative
 
 ---
 
 ## 🚀 Run it locally
 
-**Requirements:** Node.js 18+ and Stockfish
+**Requirements:** Node.js 22.9+ and Stockfish
 
 ```bash
 # 1. Install Stockfish (Ubuntu/Debian)
@@ -61,7 +65,10 @@ git clone https://github.com/Haythem0044/match-reports.git
 cd match-reports/server
 npm install
 
-# 3. Start the server
+# 3. Optional, for the AI article: free key from console.groq.com
+echo "GROQ_API_KEY=your_key" > .env
+
+# 4. Start the server
 npm run dev
 ```
 
@@ -73,6 +80,7 @@ Then open **http://localhost:3001** and click **Analyser**.
 |---|---|
 | `GET /game/:id` | The game in the unified format |
 | `GET /analyze/:id?depth=12` | The game + full Stockfish analysis |
+| `POST /report` | The AI article and its check (body: `match`, `analysis`, `lang`) |
 
 ---
 
@@ -82,7 +90,7 @@ Then open **http://localhost:3001** and click **Analyser**.
 - [x] Stockfish evaluation of every move
 - [x] Move classification + comments
 - [x] Interactive board and evaluation chart
-- [ ] AI-written match article (LLM)
+- [x] AI-written match article (LLM)
 - [ ] Online deployment
 - [ ] Football and basketball adapters
 
@@ -92,3 +100,7 @@ Then open **http://localhost:3001** and click **Analyser**.
 
 **Haythem Fridhi**, self-taught full-stack developer based in Bilbao, Spain.
 GitHub: [@Haythem0044](https://github.com/Haythem0044)
+
+## Credits
+
+Chess pieces by Colin M.L. Burnett (cburnett set, BSD licence option). Fonts: Archivo and Source Serif 4 (SIL Open Font License).

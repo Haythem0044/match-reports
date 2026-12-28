@@ -1,6 +1,6 @@
 {
   "name": "match-reports-server",
-  "version": "0.6.2",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env index.js",
