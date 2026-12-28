@@ -1,0 +1,16 @@
+[build]
+  publish = "server/public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/lichess/*"
+  to = "https://lichess.org/:splat"
+  status = 200
+
+[[headers]]
+  for = "/engine/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

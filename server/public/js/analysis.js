@@ -1,11 +1,4 @@
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { Chess } from 'chess.js';
-
-// Où trouver Stockfish (Ubuntu l'installe dans /usr/games)
-const STOCKFISH_PATH =
-  process.env.STOCKFISH_PATH ||
-  (existsSync('/usr/games/stockfish') ? '/usr/games/stockfish' : 'stockfish');
+import { Chess } from './chess.js';
 
 // Valeur des pièces (en pions)
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -21,73 +14,6 @@ export const CATEGORIES = {
   mistake:    { label: 'Erreur',      symbol: '?'  },
   blunder:    { label: 'Gaffe',       symbol: '??' },
 };
-
-// ---------------------------------------------------------------
-// Petit "client" qui parle avec Stockfish (protocole UCI)
-// ---------------------------------------------------------------
-class Engine {
-  constructor() {
-    this.proc = spawn(STOCKFISH_PATH);
-    this.listeners = [];
-    this.buffer = '';
-    this.proc.stdout.on('data', (data) => {
-      this.buffer += data.toString();
-      const lines = this.buffer.split('\n');
-      this.buffer = lines.pop();
-      for (const line of lines) {
-        for (const fn of [...this.listeners]) fn(line.trim());
-      }
-    });
-  }
-
-  send(cmd) {
-    this.proc.stdin.write(cmd + '\n');
-  }
-
-  waitFor(prefix, onLine) {
-    return new Promise((resolve) => {
-      const fn = (line) => {
-        if (onLine) onLine(line);
-        if (line.startsWith(prefix)) {
-          this.listeners = this.listeners.filter((l) => l !== fn);
-          resolve(line);
-        }
-      };
-      this.listeners.push(fn);
-    });
-  }
-
-  async init() {
-    const failed = new Promise((_, reject) =>
-      this.proc.on('error', () =>
-        reject(new Error('Stockfish introuvable. Installe-le : sudo apt install stockfish'))
-      )
-    );
-    this.send('uci');
-    await Promise.race([this.waitFor('uciok'), failed]);
-    this.send('setoption name MultiPV value 2'); // les 2 meilleurs coups
-    this.send('isready');
-    await this.waitFor('readyok');
-  }
-
-  // Renvoie les 2 meilleures lignes (score du point de vue du joueur qui doit jouer)
-  async evaluate(fen, depth) {
-    const lines = {};
-    this.send(`position fen ${fen}`);
-    this.send(`go depth ${depth}`);
-    const best = await this.waitFor('bestmove', (line) => {
-      if (!line.startsWith('info') || !line.includes(' score ')) return;
-      const pv = Number((line.match(/ multipv (\d+)/) || [0, 1])[1]);
-      const m = line.match(/ score (cp|mate) (-?\d+)/);
-      if (m) lines[pv] = { type: m[1], value: Number(m[2]) };
-    });
-    return { first: lines[1] || null, second: lines[2] || null, bestMove: best.split(' ')[1] };
-  }
-
-  quit() {
-    this.send('quit');
-  }
-}
 
 // score UCI -> centipions du point de vue des BLANCS
 function toWhiteCp(score, sign) {
@@ -204,43 +130,40 @@ function commentMove({ category, loss, san, bestSan, before, after }) {
 // ---------------------------------------------------------------
 // Analyse toute la partie
 // ---------------------------------------------------------------
-export async function analyzeChess(match, { depth = 12 } = {}) {
-  const engine = new Engine();
-  await engine.init();
+// engine = un moteur UCI avec evaluate(fen, depth) (voir engine.js)
+// onProgress(fait, total) = pour afficher l'avancement
+export async function analyzeChess(match, engine, { depth = 12, onProgress = () => {} } = {}) {
   const chess = new Chess();
   const evaluations = [];
   const counts = { white: {}, black: {} };
 
-  try {
-    evaluations.push({ index: 0, san: null, side: null, fen: chess.fen(), ...(await evalPosition(engine, chess, depth)) });
+  evaluations.push({ index: 0, san: null, side: null, fen: chess.fen(), ...(await evalPosition(engine, chess, depth)) });
 
-    let previous = null; // le coup d'avant, pour reconnaître une reprise
-    for (const ev of match.events) {
-      const recapture = ev.type === 'capture' && previous?.type === 'capture' && previous.to === ev.to;
-      previous = ev;
-      const before = evaluations[evaluations.length - 1];
-      const target = chess.get(ev.to);
-      const gained = target ? VALUE[target.type] : 0;
-      const bestSan = uciToSan(chess, before.bestMove);
+  let previous = null; // le coup d'avant, pour reconnaître une reprise
+  for (const ev of match.events) {
+    const recapture = ev.type === 'capture' && previous?.type === 'capture' && previous.to === ev.to;
+    previous = ev;
+    const before = evaluations[evaluations.length - 1];
+    const target = chess.get(ev.to);
+    const gained = target ? VALUE[target.type] : 0;
+    const bestSan = uciToSan(chess, before.bestMove);
 
-      const inCheck = chess.isCheck();
-      chess.move(ev.san);
-      const sacrifice = isSacrifice(chess, ev, gained);
-      const after = await evalPosition(engine, chess, depth);
-      const { category, loss } = classifyMove({
-        before, after, side: ev.side, played: ev.from + ev.to, sacrifice, recapture, inCheck,
-      });
+    const inCheck = chess.isCheck();
+    chess.move(ev.san);
+    const sacrifice = isSacrifice(chess, ev, gained);
+    const after = await evalPosition(engine, chess, depth);
+    const { category, loss } = classifyMove({
+      before, after, side: ev.side, played: ev.from + ev.to, sacrifice, recapture, inCheck,
+    });
 
-      const comment = commentMove({ category, loss, san: ev.san, bestSan, before, after });
+    const comment = commentMove({ category, loss, san: ev.san, bestSan, before, after });
 
-      counts[ev.side][category] = (counts[ev.side][category] || 0) + 1;
-      evaluations.push({
-        index: ev.index, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
-        loss, category, ...CATEGORIES[category], bestSan, comment,
-      });
-    }
-  } finally {
-    engine.quit();
+    counts[ev.side][category] = (counts[ev.side][category] || 0) + 1;
+    evaluations.push({
+      index: ev.index, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
+      loss, category, ...CATEGORIES[category], bestSan, comment,
+    });
+    onProgress(ev.index, match.events.length);
   }
 
   // Moments clés : les coups brillants / géniaux + les plus grosses erreurs

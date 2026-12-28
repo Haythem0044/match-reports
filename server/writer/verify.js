@@ -4,7 +4,7 @@
 // 3. pas de titre inventé (grand maître...)
 // 4. le numéro donné avec un coup est le bon, et une perte est comptée en pions
 // Limite : ça n'attrape pas toutes les erreurs de sens. Relire reste utile.
-import { timeClass } from './prompt.js';
+import { timeClass } from '../public/js/match.js';
 
 const SAN = /\b(O-O-O|O-O|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?)(?![\w])/g;
 

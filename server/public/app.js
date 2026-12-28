@@ -1,3 +1,7 @@
+import { loadLichess } from './js/lichess.js';
+import { analyzeChess } from './js/analysis.js';
+import { Engine } from './js/engine.js';
+
 const $ = (id) => document.getElementById(id);
 
 // Crée un élément avec du texte (textContent = pas de risque d'injection)
@@ -236,15 +240,21 @@ $('form').addEventListener('submit', async (e) => {
   const id = extractId($('gameId').value);
   if (!id) return setSub('Identifiant non reconnu. Colle un lien lichess.org ou les 8 caractères de la partie.', true);
   $('btn').disabled = true;
-  setSub('Stockfish analyse la partie, cela prend 10 à 30 secondes.');
+  setSub('Téléchargement de la partie.');
+  let engine;
   try {
-    const res = await fetch(`/analyze/${id}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || res.status);
-    render(data);
+    const match = await loadLichess(id);
+    setSub('Stockfish démarre.');
+    engine = await new Engine().init();
+    const analysis = await analyzeChess(match, engine, {
+      onProgress: (done, total) => setSub(`Stockfish analyse le coup ${Math.ceil(done / 2)} sur ${Math.ceil(total / 2)}.`),
+    });
+    render({ match, analysis });
   } catch (err) {
-    setSub(/404/.test(err.message) ? 'Partie introuvable sur Lichess. Vérifie le lien.' : `Analyse impossible : ${err.message}`, true);
+    setSub(err instanceof TypeError ? 'Connexion impossible. Vérifie Internet et réessaie.' : err.message, true);
+    console.error(err);
   } finally {
+    engine?.quit();
     $('btn').disabled = false;
   }
 });
@@ -302,17 +312,26 @@ function showArticle(out, lang) {
 $('btnArticle').addEventListener('click', async () => {
   const lang = $('lang').value;
   $('btnArticle').disabled = true;
-  $('articleStatus').textContent = 'L\'article est en cours d\'écriture, puis relu. Environ 10 secondes.';
+  $('articleStatus').textContent = 'L\'IA écrit l\'article.';
   $('articleCheck').textContent = '';
-  try {
+  const { match, analysis } = DATA;
+  const ask = async (extra) => {
     const res = await fetch('/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ match: DATA.match, analysis: DATA.analysis, lang }),
+      body: JSON.stringify({ match, analysis, lang, ...extra }),
     });
-    const out = await res.json();
-    if (!res.ok) throw new Error(out.error || res.status);
-    showArticle(out, lang);
+    if (res.status === 429) throw new Error('trop de demandes, réessaie dans une minute');
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `erreur ${res.status}`);
+    return out;
+  };
+  try {
+    const draft = await ask({ step: 'write' });
+    $('articleStatus').textContent = 'Relecture : l\'article est comparé avec les données.';
+    // Si la relecture échoue, on garde le premier jet
+    const final = await ask({ step: 'review', draft: draft.text }).then((o) => ({ ...o, reviewed: true }), () => draft);
+    if (DATA.match === match) showArticle(final, lang); // une autre partie a pu être ouverte entre-temps
   } catch (err) {
     $('articleStatus').textContent = `Article impossible : ${err.message}`;
   } finally {

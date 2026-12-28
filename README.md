@@ -26,61 +26,53 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 ## 🧱 How it works
 
 ```
-Lichess API ──► adapter ──► unified format ──► Stockfish analysis ──► web page
-                (PGN)        (same for every     (eval, best move,       (board, chart,
-                              sport)              category, comment)      comments)
+Browser                                              Server
+Lichess API -> unified format -> Stockfish (WASM) -> POST /report -> LLM writes -> LLM reviews
+                                 eval, best move,                    code checks moves, numbers,
+                                 category, comment                   time control and titles
 ```
 
-| Folder | Role |
+Stockfish runs in the visitor's browser (Web Worker), so the server does no heavy work and can be hosted for free. The server only holds the API key and talks to the LLM.
+
+| Path | Role |
 |---|---|
-| `server/adapters/` | Fetches data from a source (Lichess today) and converts it |
-| `server/core/` | Unified match format shared by all sports |
-| `server/analysis/` | Talks to Stockfish (UCI), classifies moves, writes comments |
-| `server/writer/` | Builds the prompt, calls the LLM and checks the article |
-| `server/public/` | The web interface (HTML/CSS/JS, no framework) |
+| `server/public/js/lichess.js` | Downloads a game and converts it to the unified format |
+| `server/public/js/match.js` | Unified match format, shared by all sports |
+| `server/public/js/engine.js` | Talks to Stockfish (UCI protocol) |
+| `server/public/js/analysis.js` | Classifies moves, writes comments, finds key moments |
+| `server/public/app.js` | Interface: board, chart, article |
+| `server/writer/` | Prompts, LLM call, review pass and fact checks |
+| `server/index.js` | Local server (Express) |
+| `netlify/functions/report.mjs` | Same endpoint online, rate limited per visitor |
 
 ---
 
 ## 🛠️ Tech stack
 
-- **Node.js** + **Express** (API server)
-- **chess.js** (PGN parsing, move validation)
-- **Stockfish** (chess engine, via the UCI protocol)
-- **Vanilla JavaScript** + SVG for the board and chart
-- **Lichess public API** (game data)
-- **Groq API** (free tier) with GPT-OSS 120B for the article, Claude as an alternative
+- **JavaScript** without a framework, **Web Workers**, SVG
+- **Stockfish 19** compiled to WebAssembly, **chess.js** for the rules
+- **Node.js** + **Express** locally, **Netlify Functions** online
+- **Groq API** (free tier) with GPT-OSS 120B, Claude as an alternative
+- **Lichess public API** for the games
 
 ---
 
 ## 🚀 Run it locally
 
-**Requirements:** Node.js 22.9+ and Stockfish
+**Requirement:** Node.js 22.9+
 
 ```bash
-# 1. Install Stockfish (Ubuntu/Debian)
-sudo apt install stockfish
-
-# 2. Clone and install
 git clone https://github.com/Haythem0044/match-reports.git
 cd match-reports/server
 npm install
 
-# 3. Optional, for the AI article: free key from console.groq.com
+# For the AI article: free key from console.groq.com
 echo "GROQ_API_KEY=your_key" > .env
 
-# 4. Start the server
 npm run dev
 ```
 
-Then open **http://localhost:3001** and click **Analyser**.
-
-### API endpoints
-
-| Endpoint | Returns |
-|---|---|
-| `GET /game/:id` | The game in the unified format |
-| `GET /analyze/:id?depth=12` | The game + full Stockfish analysis |
-| `POST /report` | The AI article and its check (body: `match`, `analysis`, `lang`) |
+Then open **http://localhost:3001**.
 
 ---
 
@@ -103,4 +95,7 @@ GitHub: [@Haythem0044](https://github.com/Haythem0044)
 
 ## Credits
 
-Chess pieces by Colin M.L. Burnett (cburnett set, BSD licence option). Fonts: Archivo and Source Serif 4 (SIL Open Font License).
+- Chess engine: [Stockfish](https://stockfishchess.org), compiled by [stockfish.js 19.0.2](https://github.com/nmrugg/stockfish.js), GPL-3.0 (`server/public/engine/LICENSE.txt`)
+- Rules: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause
+- Chess pieces: Colin M.L. Burnett (cburnett set)
+- Fonts: Archivo and Source Serif 4 (SIL Open Font License)

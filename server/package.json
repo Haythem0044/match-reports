@@ -1,14 +1,12 @@
 {
   "name": "match-reports-server",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env index.js",
     "start": "node --env-file-if-exists=.env index.js"
   },
   "dependencies": {
-    "chess.js": "^1.0.0",
-    "cors": "^2.8.5",
     "express": "^4.21.0"
   }
 }

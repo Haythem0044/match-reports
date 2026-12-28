@@ -1,6 +1,8 @@
 // Construit le prompt pour le LLM à partir du match + de l'analyse.
 // Règle d'or : le LLM n'écrit QUE ce qui est dans la data (pas d'invention).
 
+import { timeClass } from '../public/js/match.js';
+
 const LANGS = {
   fr: 'français',
   es: 'espagnol',
@@ -9,19 +11,6 @@ const LANGS = {
 
 const pawns = (cp) => (cp > 0 ? '+' : '') + (Math.max(-1000, Math.min(1000, cp)) / 100).toFixed(1);
 const moveNo = (m) => `${Math.ceil(m.index / 2)}${m.side === 'white' ? '.' : '...'}`;
-
-// Type de partie d'après la cadence (mêmes seuils que Lichess)
-// "60+0" -> bullet. Durée estimée = temps de base + 40 x incrément.
-export function timeClass(timeControl) {
-  const m = /^(\d+)\+(\d+)$/.exec(timeControl || '');
-  if (!m) return null;
-  const total = Number(m[1]) + 40 * Number(m[2]);
-  if (total < 30) return 'ultrabullet';
-  if (total < 180) return 'bullet';
-  if (total < 480) return 'blitz';
-  if (total < 1500) return 'rapide';
-  return 'classique';
-}
 
 // Découpe la partie en phases : qui est mieux, et de quel coup à quel coup.
 // Le LLM n'a donc plus à deviner qui mène.
