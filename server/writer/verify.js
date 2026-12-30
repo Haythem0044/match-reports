@@ -54,6 +54,8 @@ export function verifyArticle(text, match, analysis, lang = 'en') {
     warnings.push('"half" or "half-move": count in full moves');
   }
 
+  if (/\d+\s*(?:ᵉ|e|è|ème|ª|th|st|nd|rd)?\s*(?:manche|asalto)\b/i.test(text)) warnings.push('a move is called "manche" or "asalto": say "coup" or "jugada"');
+
   const real = timeClass(match.meta?.timeControl);
   if (real) {
     for (const [name, re] of Object.entries(TIME_WORDS)) {
@@ -63,7 +65,7 @@ export function verifyArticle(text, match, analysis, lang = 'en') {
 
   const titles = match.participants.map((p) => p.title);
   for (const [title, re] of Object.entries(TITLES)) {
-    if (re.test(text) && !titles.includes(title)) warnings.push(`invented ${title} title: neither player has it`);
+    if (re.test(text) && !titles.some((x) => x?.endsWith(title))) warnings.push(`invented ${title} title: neither player has it`);
   }
 
   // Pseudos : "BarryAllen_Khontkar" doit être copié en entier (un vrai nom peut être réduit au nom de famille)
@@ -74,9 +76,12 @@ export function verifyArticle(text, match, analysis, lang = 'en') {
       if (!name.split(/\s+/).some((x) => x.length > 2 && text.toLowerCase().includes(x.toLowerCase()))) warnings.push(`player not named: ${name}`);
       continue;
     }
-    const piece = name.split(/[^A-Za-zÀ-ÿ]+/).find((x) => x.length >= 5 && new RegExp(`\\b${escape(x)}`, 'i').test(rest));
-    if (piece && piece.toLowerCase() !== name.toLowerCase()) warnings.push(`player name not copied exactly: ${name}`);
-    else if (!text.toLowerCase().includes(name.toLowerCase())) warnings.push(`player not named: ${name}`);
+    // "Budanov" pour "Budanov_Aleksandr" est clair ; "BarryAllen Khan" pour "BarryAllen_Khontkar" est faux
+    const pieces = name.split(/[^A-Za-zÀ-ÿ]+/).filter((x) => x.length >= 5);
+    const wrong = pieces.some((x) => [...rest.matchAll(new RegExp(`(?<![\\wÀ-ÿ])${escape(x)}([\\wÀ-ÿ]*)( [A-ZÀ-Þ][\\wÀ-ÿ]*)?`, 'gi'))]
+      .some((m) => m[1] || (m[2] && /^ [A-ZÀ-Þ]/.test(m[2]))));
+    if (wrong) warnings.push(`player name not copied exactly: ${name}`);
+    else if (![name, ...pieces].some((x) => text.toLowerCase().includes(x.toLowerCase()))) warnings.push(`player not named: ${name}`);
   }
 
   if (lang !== 'en') {

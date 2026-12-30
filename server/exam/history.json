@@ -1,0 +1,20 @@
+[
+  {
+    "date": "2026-12-30 04:03",
+    "games": 20,
+    "found": 87,
+    "confirmed": 60,
+    "gap": 0.66,
+    "articles": 3,
+    "clean": 67
+  },
+  {
+    "date": "2026-12-30 04:10",
+    "games": 20,
+    "found": 81,
+    "confirmed": 74,
+    "gap": 0.66,
+    "articles": 3,
+    "clean": 100
+  }
+]

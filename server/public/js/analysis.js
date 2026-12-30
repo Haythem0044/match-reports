@@ -57,6 +57,22 @@ function isSacrifice(chess, ev, gained) {
   return false;
 }
 
+// Chances de gagner, de -1 (perdu) à +1 (gagné). Formule publique de Lichess, calculée sur de vraies parties.
+// Perdre 3 pions quand on mène de 9 ne change presque rien ; à égalité, ça change tout.
+const winChance = (cp) => 2 / (1 + Math.exp(-0.00368208 * clamp(cp))) - 1;
+
+// Erreur ou pas ? Mêmes seuils que Lichess. before et after sont vus du côté du joueur.
+function errorKind(before, after, drop) {
+  const mateFor = (cp) => cp >= 10000, mateAgainst = (cp) => cp <= -10000;
+  if (mateFor(before) && mateAgainst(after)) return 'blunder';
+  if (mateAgainst(after) && !mateAgainst(before)) return before < -999 ? 'inaccuracy' : before < -700 ? 'mistake' : 'blunder';
+  if (mateFor(before) && !mateFor(after)) return after > 999 ? 'inaccuracy' : after > 700 ? 'mistake' : 'blunder';
+  if (drop >= 0.3) return 'blunder';
+  if (drop >= 0.2) return 'mistake';
+  if (drop >= 0.1) return 'inaccuracy';
+  return null;
+}
+
 // Classe un coup dans une catégorie
 function classifyMove({ before, after, side, played, sacrifice, recapture, inCheck }) {
   const s = side === 'white' ? 1 : -1;               // pour voir du côté du joueur
@@ -66,17 +82,17 @@ function classifyMove({ before, after, side, played, sacrifice, recapture, inChe
   const isBest = before.bestMove && played === before.bestMove.slice(0, 4);
   const gap = before.secondCp == null ? 0 : s * (clamp(before.cp) - clamp(before.secondCp));
 
-  let category;
-  if (loss >= 300) category = 'blunder';
-  else if (loss >= 150) category = 'mistake';
-  else if (loss >= 60) category = 'inaccuracy';
-  else if (sacrifice && loss <= 20 && evalBefore < 600 && evalAfter > -200) category = 'brilliant';
+  const drop = winChance(evalBefore) - winChance(evalAfter);
+
+  let category = errorKind(s * before.cp, s * after.cp, drop);
+  if (category) return { category, loss, drop };
+  if (sacrifice && loss <= 20 && evalBefore < 600 && evalAfter > -200) category = 'brilliant';
   else if (!recapture && !inCheck && (isBest || loss <= 5) && gap >= 150 && evalBefore < 600 && evalAfter > -600) category = 'great';  // le seul bon coup (reprendre une pièce ou parer un échec est souvent forcé, donc pas « génial » ; pareil quand la partie est déjà gagnée ou perdue)
   else if (isBest || loss <= 5) category = 'best';
   else if (loss <= 20) category = 'excellent';
   else category = 'good';
 
-  return { category, loss };
+  return { category, loss, drop };
 }
 
 // Convertit un coup UCI (e2e4) en notation lisible (e4, Nf3...)
@@ -150,7 +166,7 @@ export async function analyzeChess(match, engine, { depth = 12, onProgress = () 
     chess.move(ev.san);
     const sacrifice = isSacrifice(chess, ev, gained);
     const after = await evalPosition(engine, chess, depth);
-    const { category, loss } = classifyMove({
+    const { category, loss, drop } = classifyMove({
       before, after, side: ev.side, played: ev.uci, sacrifice, recapture, inCheck,
     });
 
@@ -159,7 +175,7 @@ export async function analyzeChess(match, engine, { depth = 12, onProgress = () 
     counts[ev.side][category] = (counts[ev.side][category] || 0) + 1;
     evaluations.push({
       index: ev.index, ply: ev.ply, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
-      loss, category, ...CATEGORIES[category], bestSan, comment,
+      loss, drop, category, ...CATEGORIES[category], bestSan, comment,
     });
     onProgress(ev.index, match.events.length);
   }
@@ -169,7 +185,7 @@ export async function analyzeChess(match, engine, { depth = 12, onProgress = () 
   const keyMoments = [
     ...moves.filter((m) => ['brilliant', 'great'].includes(m.category)),
     ...moves.filter((m) => ['blunder', 'mistake'].includes(m.category))
-      .sort((a, b) => b.loss - a.loss).slice(0, 3),
+      .sort((a, b) => b.drop - a.drop).slice(0, 3),
   ].sort((a, b) => a.index - b.index);
 
   return { depth, evaluations, counts, keyMoments };
