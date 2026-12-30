@@ -14,7 +14,7 @@ Paste a Lichess or Chess.com link, or the PGN of a game from any other site, and
 
 ## ✨ Features
 
-- **Any finished game**: Lichess links (games, studies, broadcasts), Chess.com links, pasted PGN or a `.pgn` file from any site
+- **Any finished game**: Lichess links (games, studies, broadcasts), Chess.com links (tournament games are matched with the Lichess broadcast), pasted PGN or a `.pgn` file from any site
 - **Standard chess, Chess960 and custom starting positions**
 - **Stockfish analysis** of every position (evaluation in pawns, best move)
 - **Move classification** like chess.com: `!! Brilliant`, `! Great`, `★ Best`, `Excellent`, `Good`, `?! Inaccuracy`, `? Mistake`, `?? Blunder`
@@ -44,6 +44,7 @@ Stockfish runs in the visitor's browser (Web Worker), so the server does no heav
 | Path | Role |
 |---|---|
 | `server/public/js/sources.js` | Recognizes the link and downloads the game (Lichess, Chess.com) |
+| `server/public/js/events.js` | Finds a Chess.com tournament game in the Lichess broadcasts |
 | `server/public/js/pgn.js` | Reads PGN and converts it to the unified format |
 | `server/public/js/position.js` | Board rules, with Chess960 castling |
 | `server/public/js/match.js` | Unified match format, shared by all sports |

@@ -261,7 +261,7 @@ $('form').addEventListener('submit', async (e) => {
   if ($('btn').disabled) return;
   const src = detect($('gameId').value);
   if (!src) return setSub('No game found here. Paste a Lichess or Chess.com link, or the PGN of the game.', true);
-  if (src.kind === 'pick') return setSub('Open one game of this study or broadcast, then copy its link.', true);
+  if (src.kind === 'pick') return setSub('Open one game of this event, then copy its link.', true);
   if (askPlayer()) {
     src.player = $('player').value;
     if (!src.player.trim()) {

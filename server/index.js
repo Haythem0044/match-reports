@@ -22,7 +22,7 @@ const relay = (base, allowed) => async (req, res) => {
     res.sendStatus(502);
   }
 };
-app.use('/lichess', relay('https://lichess.org/', /^(game\/export\/\w{8}(\?[\w=&]*)?|api\/study\/\w{8}\/\w{8}\.pgn)$/));
+app.use('/lichess', relay('https://lichess.org/', /^(game\/export\/\w{8}(\?[\w=&]*)?|api\/study\/\w{8}\/\w{8}\.pgn|api\/broadcast\/(search\?q=[\w%.-]+|\w{8}|round\/\w{8}\.pgn))$/));
 app.use('/chesscom', relay('https://api.chess.com/pub/', /^player\/[\w-]+\/games\/(archives|\d{4}\/\d{2})$/));
 
 const PORT = process.env.PORT || 3001;

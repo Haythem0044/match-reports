@@ -68,6 +68,16 @@ function openingName(h) {
   return known(h.ECO);
 }
 
+// Cadence en secondes : "600" -> "600+0", "3 min + 2 sec / move" -> "180+2", "3+2" (en minutes) -> "180+2"
+function readTimeControl(v) {
+  if (!v) return null;
+  if (/^\d+$/.test(v)) return `${v}+0`;
+  const m = /^(\d+)\s*(?:min\w*|')\s*(?:\+\s*(\d+)\s*(?:sec\w*|s|'')?)?/i.exec(v);
+  if (m) return `${m[1] * 60}+${m[2] || 0}`;
+  const short = /^(\d+)\+(\d+)$/.exec(v);
+  return short && short[1] > 0 && short[1] < 15 ? `${short[1] * 60}+${short[2]}` : v;
+}
+
 export function pgnToMatch(pgn, { source = 'pgn', sourceId = null } = {}) {
   const { headers: h, moves } = split(flattenPgn(pgn));
   const read = readMoves(moves);
@@ -108,8 +118,7 @@ export function pgnToMatch(pgn, { source = 'pgn', sourceId = null } = {}) {
   if (!result && pos.isCheckmate()) result = pos.turn() === 'w' ? '0-1' : '1-0';
   if (!result && pos.isStalemate()) result = '1/2-1/2';
 
-  // Cadence : "600" (Chess.com) = "600+0"
-  const tc = /^\d+$/.test(h.TimeControl || '') ? `${h.TimeControl}+0` : known(h.TimeControl);
+  const tc = readTimeControl(known(h.TimeControl));
   const event = known(h.Event);
   const player = (side, key) => ({
     side, name: playerName(h[key]), title: known(h[`${key}Title`])?.slice(0, 5) || null, rating: Number(h[`${key}Elo`]) || null,
