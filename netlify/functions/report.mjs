@@ -3,9 +3,9 @@ import { report } from '../../server/writer/report.js';
 
 export default async (req) => {
   const raw = await req.text();
-  if (raw.length > 1_000_000) return Response.json({ error: 'Partie trop longue.' }, { status: 413 });
+  if (raw.length > 1_000_000) return Response.json({ error: 'Game too long.' }, { status: 413 });
   let input;
-  try { input = JSON.parse(raw); } catch { return Response.json({ error: 'JSON invalide.' }, { status: 400 }); }
+  try { input = JSON.parse(raw); } catch { return Response.json({ error: 'Invalid JSON.' }, { status: 400 }); }
   const { status, body } = await report(input);
   return Response.json(body, { status });
 };

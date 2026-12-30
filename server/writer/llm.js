@@ -21,7 +21,7 @@ async function callGroq({ system, user }, key) {
     }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(`API Groq (${res.status}) : ${data.error?.message || 'erreur inconnue'}`);
+  if (!res.ok) throw new Error(`API Groq (${res.status}): ${data.error?.message || 'unknown error'}`);
   return { text: data.choices[0].message.content.trim(), model: data.model, usage: data.usage };
 }
 
@@ -33,7 +33,7 @@ async function callAnthropic({ system, user }, key) {
     body: JSON.stringify({ model, max_tokens: 1000, system, messages: [{ role: 'user', content: user }] }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(`API Anthropic (${res.status}) : ${data.error?.message || 'erreur inconnue'}`);
+  if (!res.ok) throw new Error(`API Anthropic (${res.status}): ${data.error?.message || 'unknown error'}`);
   const text = data.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
   return { text, model: data.model, usage: data.usage };
 }
@@ -41,5 +41,5 @@ async function callAnthropic({ system, user }, key) {
 export async function writeArticle(prompt) {
   if (process.env.GROQ_API_KEY) return callGroq(prompt, process.env.GROQ_API_KEY);
   if (process.env.ANTHROPIC_API_KEY) return callAnthropic(prompt, process.env.ANTHROPIC_API_KEY);
-  throw new Error('Clé API manquante : ajoute GROQ_API_KEY=... (gratuit, console.groq.com) dans server/.env puis relance le serveur.');
+  throw new Error('Missing API key: add GROQ_API_KEY=... (free, console.groq.com) to server/.env and restart the server.');
 }

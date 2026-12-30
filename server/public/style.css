@@ -88,7 +88,8 @@ button { cursor: pointer; }
 .controls button { height: 40px; min-width: 52px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); display: grid; place-items: center; }
 .controls button:hover { background: var(--hover); }
 .controls svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-.controls .flip { margin-left: auto; padding: 0 14px; }
+.controls .flip { margin-left: auto; }
+.controls .flip, #flip { padding: 0 12px; }
 
 .chart { margin-left: 24px; cursor: pointer; }
 .chart svg { display: block; width: 100%; height: 84px; }
@@ -105,6 +106,12 @@ button { cursor: pointer; }
 .intro li::marker { font-weight: 700; color: var(--green); }
 .intro a { color: var(--green); }
 
+/* ---------- Pied de page ---------- */
+.foot { border-top: 1px solid var(--line); padding: 22px 0 30px; color: var(--soft); }
+.foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; }
+.foot p { margin: 0; }
+.foot a { color: var(--green); }
+
 /* ---------- Colonne de droite ---------- */
 .panel { background: var(--sheet); border-radius: 4px; padding: 0 32px 32px; min-width: 0; }
 .tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); margin: 0 -32px 24px; padding: 0 32px; overflow-x: auto; }
@@ -114,6 +121,9 @@ button { cursor: pointer; }
 
 .write { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .write select { height: 42px; margin-left: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+/* Bouton secondaire */
+.plain { height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+.plain:hover { background: var(--hover); }
 .note { margin: 10px 0 0; color: var(--soft); }
 .note:empty, .check:empty { display: none; }
 #article h2 { margin: 26px 0 14px; font-size: clamp(27px, 3vw, 38px); font-stretch: 72%; line-height: 1.07; text-wrap: balance; overflow-wrap: anywhere; }
@@ -167,6 +177,7 @@ pre { margin: 0; max-height: 75vh; overflow: auto; font-size: 13px; line-height:
   .panel { padding: 0 16px 24px; margin-inline: -16px; border-radius: 0; }
   .tabs { margin: 0 -16px 20px; padding: 0 16px; }
   .plate, .controls { padding-left: 0; }
+  .controls button { min-width: 44px; white-space: nowrap; }
   .chart, .now { margin-left: 0; }
   .move { grid-template-columns: 4.4em 4.6em 1fr auto; }
   .move .why { grid-column: 1 / -1; }

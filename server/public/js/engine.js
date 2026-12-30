@@ -6,7 +6,7 @@ export class Engine {
     this.worker = new Worker(url);
     this.listeners = new Set();
     this.failed = new Promise((_, reject) => {
-      this.worker.onerror = () => reject(new Error('le moteur Stockfish ne démarre pas dans ce navigateur'));
+      this.worker.onerror = () => reject(new Error('Stockfish could not start in this browser'));
     });
     this.failed.catch(() => {});
     this.worker.onmessage = (e) => {

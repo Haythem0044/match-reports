@@ -11,9 +11,9 @@ async function fetchPgn(id) {
   } catch {
     res = await fetch(`/lichess/${path}`, opts); // accès direct bloqué : on passe par notre serveur
   }
-  if (res.status === 404) throw new Error('Partie introuvable sur Lichess. Vérifie le lien.');
-  if (res.status === 429) throw new Error('Lichess reçoit trop de demandes. Réessaie dans une minute.');
-  if (!res.ok) throw new Error(`Lichess a répondu ${res.status}. Réessaie plus tard.`);
+  if (res.status === 404) throw new Error('Game not found on Lichess. Check the link.');
+  if (res.status === 429) throw new Error('Lichess is getting too many requests. Try again in a minute.');
+  if (!res.ok) throw new Error(`Lichess answered ${res.status}. Try again later.`);
   return res.text();
 }
 
@@ -25,9 +25,9 @@ function parseHeaders(pgn) {
 export function toMatch(pgn, id) {
   const h = parseHeaders(pgn);
   if (h.Variant && h.Variant !== 'Standard') {
-    throw new Error(`C'est une partie ${h.Variant}. Seuls les échecs classiques sont analysés.`);
+    throw new Error(`${h.Variant} games are not supported, only standard chess.`);
   }
-  if (h.Result === '*') throw new Error('Cette partie n\'est pas terminée. Reviens quand elle sera finie.');
+  if (h.Result === '*') throw new Error('This game is still being played. Come back when it is finished.');
 
   const chess = new Chess();
   chess.loadPgn(pgn);
@@ -39,10 +39,10 @@ export function toMatch(pgn, id) {
     from: m.from,
     to: m.to,
   }));
-  if (!events.length) throw new Error('Cette partie ne contient aucun coup.');
+  if (!events.length) throw new Error('This game has no moves.');
 
   const player = (side, name) => ({
-    side, name: h[name] || 'Anonyme', title: h[`${name}Title`] || null, rating: Number(h[`${name}Elo`]) || null,
+    side, name: h[name] || 'Anonymous', title: h[`${name}Title`] || null, rating: Number(h[`${name}Elo`]) || null,
   });
   return createMatch({
     sport: 'chess', source: 'lichess', sourceId: id, date: h.UTCDate || h.Date || null,

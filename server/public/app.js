@@ -14,9 +14,9 @@ function el(tag, className = '', text) {
 
 // ---------------- Données d'affichage ----------------
 const KINDS = [
-  ['brilliant', 'Brillant', '!!'], ['great', 'Génial', '!'], ['best', 'Meilleur', ''],
-  ['excellent', 'Excellent', ''], ['good', 'Bon', ''], ['inaccuracy', 'Imprécision', '?!'],
-  ['mistake', 'Erreur', '?'], ['blunder', 'Gaffe', '??'],
+  ['brilliant', 'Brilliant', '!!'], ['great', 'Great', '!'], ['best', 'Best', ''],
+  ['excellent', 'Excellent', ''], ['good', 'Good', ''], ['inaccuracy', 'Inaccuracy', '?!'],
+  ['mistake', 'Mistake', '?'], ['blunder', 'Blunder', '??'],
 ];
 const MARK = Object.fromEntries(KINDS.map(([k, , m]) => [k, m]));
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -30,10 +30,10 @@ const clamp = (cp) => Math.max(-1000, Math.min(1000, cp));
 const moveNo = (e) => `${Math.ceil(e.index / 2)}${e.side === 'white' ? '.' : '…'}`;
 
 function fmtEval(e) {
-  if (e.mate === 0) return 'mat';
-  if (e.mate) return `mat en ${Math.abs(e.mate)}`;
-  const v = (Math.abs(e.cp) / 100).toFixed(1).replace('.', ',');
-  return v === '0,0' ? v : (e.cp > 0 ? '+' : '−') + v;
+  if (e.mate === 0) return 'mate';
+  if (e.mate) return `mate in ${Math.abs(e.mate)}`;
+  const v = (Math.abs(e.cp) / 100).toFixed(1);
+  return v === '0.0' ? v : (e.cp > 0 ? '+' : '−') + v;
 }
 
 // "ibV3j65S" ou "https://lichess.org/ibV3j65S/black#12" -> "ibV3j65S"
@@ -86,7 +86,7 @@ function drawBoard(e, animate) {
   $('evalbar').classList.toggle('flipped', FLIPPED);
   $('evalfill').style.height = `${50 + clamp(e.cp) / 20}%`;
   board.setAttribute('role', 'img');
-  board.setAttribute('aria-label', e.san ? `Position après ${moveNo(e)} ${e.san}` : 'Position de départ');
+  board.setAttribute('aria-label', e.san ? `Position after ${moveNo(e)} ${e.san}` : 'Starting position');
 }
 
 function drawPlates() {
@@ -113,7 +113,7 @@ function goTo(i) {
   const now = $('now');
   now.replaceChildren();
   if (DATA && CURRENT === 0) {
-    now.append(el('p', '', 'Avance avec les flèches du clavier, ou clique sur un coup, le graphique ou l\'article.'));
+    now.append(el('p', '', 'Use the arrow keys, or click a move, the chart or the article.'));
   } else if (DATA) {
     const line = el('div');
     line.append(el('strong', '', `${moveNo(e)} ${e.san} `), el('span', `kind c-${e.category}`, e.label), ` ${fmtEval(e)}`);
@@ -151,7 +151,7 @@ function drawChart() {
   const pts = EVALS.map((e, i) => `${x(i).toFixed(2)},${y(e.cp).toFixed(2)}`).join(' ');
   const errors = EVALS.map((e, i) => (['mistake', 'blunder'].includes(e.category)
     ? `<line x1="${x(i)}" x2="${x(i)}" y1="0" y2="100" stroke="var(--${e.category})" stroke-width="2" vector-effect="non-scaling-stroke"/>` : '')).join('');
-  $('chart').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Évaluation au fil des coups">
+  $('chart').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Evaluation move by move">
     <rect width="100" height="100" fill="#26352f"/>
     <polygon points="0,100 ${pts} 100,100" fill="#fbfcf8"/>
     <line x1="0" x2="100" y1="50" y2="50" stroke="#7f938a" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
@@ -189,24 +189,24 @@ function drawQuality() {
   }
 }
 
-// Phrase de résultat : "X gagne au temps en 56 coups"
+// Phrase de résultat : "X wins on time in 56 moves"
 function headline() {
   const { match, analysis } = DATA;
   const [w, b] = match.participants;
   const n = Math.ceil(match.events.length / 2);
   const winner = match.result === '1-0' ? w : match.result === '0-1' ? b : null;
-  if (!winner) return match.result === '1/2-1/2' ? `${w.name} et ${b.name} font nulle en ${n} coups` : `${w.name} contre ${b.name}`;
-  const how = /time/i.test(match.meta.termination || '') ? 'au temps'
-    : analysis.evaluations.at(-1).mate === 0 ? 'par échec et mat'
-    : match.meta.termination === 'Normal' ? 'par abandon' : '';
-  return `${winner.name} gagne ${how ? how + ' ' : ''}en ${n} coups`;
+  if (!winner) return match.result === '1/2-1/2' ? `${w.name} and ${b.name} draw in ${n} moves` : `${w.name} vs ${b.name}`;
+  const how = /time/i.test(match.meta.termination || '') ? 'on time'
+    : analysis.evaluations.at(-1).mate === 0 ? 'by checkmate'
+    : match.meta.termination === 'Normal' ? 'by resignation' : '';
+  return `${winner.name} wins ${how ? how + ' ' : ''}in ${n} moves`;
 }
 
 function subline() {
   const { meta } = DATA.match;
   const tc = /^(\d+)\+(\d+)$/.exec(meta.timeControl || '');
-  const clock = tc ? `${String(Number(tc[1]) / 60).replace('.', ',')}+${tc[2]}` : '';
-  const game = meta.timeClass ? `Partie ${meta.timeClass}${clock ? ` ${clock}` : ''}` : '';
+  const clock = tc ? `${Number(tc[1]) / 60}+${tc[2]}` : '';
+  const game = meta.timeClass ? `${meta.timeClass[0].toUpperCase()}${meta.timeClass.slice(1)} game${clock ? ` ${clock}` : ''}` : '';
   return [game, meta.opening].filter(Boolean).join(', ');
 }
 
@@ -218,11 +218,12 @@ function render(data) {
   $('panel').hidden = $('controls').hidden = false;
   $('intro').hidden = true;
   $('article').replaceChildren();
+  $('btnCopy').hidden = true;
   $('articleStatus').textContent = $('articleCheck').textContent = '';
   drawPlates();
   drawChart();
   const key = data.analysis.keyMoments.map(moveRow);
-  $('moments').replaceChildren(...(key.length ? key : [el('p', 'note', 'Aucun moment marquant dans cette partie.')]));
+  $('moments').replaceChildren(...(key.length ? key : [el('p', 'note', 'No standout moments in this game.')]));
   drawQuality();
   $('moves').replaceChildren(...EVALS.slice(1).map(moveRow));
   $('json').textContent = JSON.stringify(data, null, 2);
@@ -238,20 +239,21 @@ function setSub(text, isError = false) {
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = extractId($('gameId').value);
-  if (!id) return setSub('Identifiant non reconnu. Colle un lien lichess.org ou les 8 caractères de la partie.', true);
+  if (!id) return setSub('That is not a Lichess game. Paste a lichess.org link or the 8-character game ID.', true);
   $('btn').disabled = true;
-  setSub('Téléchargement de la partie.');
+  setSub('Downloading the game.');
   let engine;
   try {
     const match = await loadLichess(id);
-    setSub('Stockfish démarre.');
+    setSub('Starting Stockfish.');
     engine = await new Engine().init();
     const analysis = await analyzeChess(match, engine, {
-      onProgress: (done, total) => setSub(`Stockfish analyse le coup ${Math.ceil(done / 2)} sur ${Math.ceil(total / 2)}.`),
+      onProgress: (done, total) => setSub(`Stockfish is analyzing move ${Math.ceil(done / 2)} of ${Math.ceil(total / 2)}.`),
     });
     render({ match, analysis });
+    history.replaceState(null, '', `?game=${id}`); // lien à partager
   } catch (err) {
-    setSub(err instanceof TypeError ? 'Connexion impossible. Vérifie Internet et réessaie.' : err.message, true);
+    setSub(err instanceof TypeError ? 'Could not connect. Check your internet connection and try again.' : err.message, true);
     console.error(err);
   } finally {
     engine?.quit();
@@ -301,18 +303,19 @@ function showArticle(out, lang) {
   box.lang = lang;
   box.replaceChildren(el('h2', '', title.replace(/^#+\s*/, '')));
   for (const para of rest) { const p = el('p'); p.append(...linkMoves(para)); box.append(p); }
+  $('btnCopy').hidden = false;
   const c = out.check;
   $('articleCheck').className = c.ok ? 'check' : 'check bad';
   $('articleCheck').textContent = c.ok
-    ? `Coups, numéros, type de partie et titres vérifiés.${out.reviewed ? ' Article relu par l\'IA.' : ''} Le récit peut encore contenir une erreur.`
-    : `À corriger : ${c.warnings.join(' ; ')}.`;
-  $('articleStatus').textContent = `Écrit par ${out.model}. Clique sur un coup pour le voir sur l'échiquier.`;
+    ? `Moves, move numbers, time control and titles checked.${out.reviewed ? ' Reviewed by AI.' : ''} The story may still contain a mistake.`
+    : `Needs fixing: ${c.warnings.join('; ')}.`;
+  $('articleStatus').textContent = `Written by ${out.model}. Click a move to see it on the board.`;
 }
 
 $('btnArticle').addEventListener('click', async () => {
   const lang = $('lang').value;
   $('btnArticle').disabled = true;
-  $('articleStatus').textContent = 'L\'IA écrit l\'article.';
+  $('articleStatus').textContent = 'AI is writing the article.';
   $('articleCheck').textContent = '';
   const { match, analysis } = DATA;
   const ask = async (extra) => {
@@ -321,23 +324,34 @@ $('btnArticle').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ match, analysis, lang, ...extra }),
     });
-    if (res.status === 429) throw new Error('trop de demandes, réessaie dans une minute');
+    if (res.status === 429) throw new Error('too many requests, try again in a minute');
     const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(out.error || `erreur ${res.status}`);
+    if (!res.ok) throw new Error(out.error || `error ${res.status}`);
     return out;
   };
   try {
     const draft = await ask({ step: 'write' });
-    $('articleStatus').textContent = 'Relecture : l\'article est comparé avec les données.';
+    $('articleStatus').textContent = 'Reviewing: the article is being checked against the data.';
     // Si la relecture échoue, on garde le premier jet
     const final = await ask({ step: 'review', draft: draft.text }).then((o) => ({ ...o, reviewed: true }), () => draft);
     if (DATA.match === match) showArticle(final, lang); // une autre partie a pu être ouverte entre-temps
   } catch (err) {
-    $('articleStatus').textContent = `Article impossible : ${err.message}`;
+    $('articleStatus').textContent = `Could not write the article: ${err.message}`;
   } finally {
     $('btnArticle').disabled = false;
   }
 });
+
+// ---------------- Copier l'article ou le lien ----------------
+async function copy(button, text) {
+  const label = button.dataset.label ||= button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; }
+  catch { button.textContent = 'Copy failed'; }
+  setTimeout(() => { button.textContent = label; }, 1600);
+}
+$('btnCopy').addEventListener('click', () =>
+  copy($('btnCopy'), [...$('article').children].map((n) => n.textContent).join('\n\n')));
+$('share').addEventListener('click', () => copy($('share'), location.href));
 
 // ---------------- Onglets et thème ----------------
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -360,7 +374,7 @@ tabs.forEach((t, i) => {
 });
 
 const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
-const nameTheme = () => { $('theme').textContent = isDark() ? 'Thème clair' : 'Thème sombre'; };
+const nameTheme = () => { $('theme').textContent = isDark() ? 'Light theme' : 'Dark theme'; };
 $('theme').addEventListener('click', () => {
   const t = isDark() ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
@@ -369,3 +383,7 @@ $('theme').addEventListener('click', () => {
 });
 nameTheme();
 goTo(0);
+
+// Lien partagé (?game=ibV3j65S) : l'analyse démarre toute seule
+const shared = extractId(new URLSearchParams(location.search).get('game') || '');
+if (shared) { $('gameId').value = shared; $('form').requestSubmit(); }

@@ -5,14 +5,14 @@ const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 // Les catégories de coups (comme sur chess.com / Lichess)
 export const CATEGORIES = {
-  brilliant:  { label: 'Brillant',    symbol: '!!' },
-  great:      { label: 'Génial',      symbol: '!'  },
-  best:       { label: 'Meilleur',    symbol: '★'  },
+  brilliant:  { label: 'Brilliant',    symbol: '!!' },
+  great:      { label: 'Great',      symbol: '!'  },
+  best:       { label: 'Best',    symbol: '★'  },
   excellent:  { label: 'Excellent',   symbol: '👍' },
-  good:       { label: 'Bon',         symbol: '✓'  },
-  inaccuracy: { label: 'Imprécision', symbol: '?!' },
-  mistake:    { label: 'Erreur',      symbol: '?'  },
-  blunder:    { label: 'Gaffe',       symbol: '??' },
+  good:       { label: 'Good',         symbol: '✓'  },
+  inaccuracy: { label: 'Inaccuracy', symbol: '?!' },
+  mistake:    { label: 'Mistake',      symbol: '?'  },
+  blunder:    { label: 'Blunder',       symbol: '??' },
 };
 
 // score UCI -> centipions du point de vue des BLANCS
@@ -91,10 +91,7 @@ function uciToSan(chess, uci) {
   }
 }
 
-const pions = (cp) => {
-  const n = (cp / 100).toFixed(1).replace('.', ',');
-  return `${n} pion${cp >= 200 ? 's' : ''}`;
-};
+const pawns = (cp) => `${(cp / 100).toFixed(1)} pawns`;
 
 // Écrit un petit commentaire pour chaque coup (sans IA : juste des règles)
 function commentMove({ category, loss, san, bestSan, before, after }) {
@@ -102,27 +99,27 @@ function commentMove({ category, loss, san, bestSan, before, after }) {
   const parts = [];
 
   switch (category) {
-    case 'brilliant': parts.push(`Sacrifice brillant ! ${san} donne du matériel, mais c'est le meilleur coup.`); break;
-    case 'great':     parts.push('Le seul bon coup ! Les autres coups étaient nettement moins bons.'); break;
-    case 'best':      parts.push('Meilleur coup selon Stockfish.'); break;
-    case 'excellent': parts.push(`Très bon coup${better ? `, presque aussi fort que ${better}` : ''}.`); break;
-    case 'good':      parts.push(`Coup correct.${better ? ` Stockfish préférait ${better}.` : ''}`); break;
-    case 'inaccuracy':parts.push(`Imprécision : perd ~${pions(loss)}.${better ? ` Mieux : ${better}.` : ''}`); break;
-    case 'mistake':   parts.push(`Erreur : perd ~${pions(loss)}.${better ? ` Il fallait jouer ${better}.` : ''}`); break;
-    case 'blunder':   parts.push(`Gaffe ! Perd ~${pions(loss)}.${better ? ` ${better} était bien meilleur.` : ''}`); break;
+    case 'brilliant': parts.push(`Brilliant sacrifice! ${san} gives up material and is still the strongest move.`); break;
+    case 'great':     parts.push('The only good move! Everything else was clearly worse.'); break;
+    case 'best':      parts.push("Stockfish's top choice."); break;
+    case 'excellent': parts.push(`Very good move${better ? `, almost as strong as ${better}` : ''}.`); break;
+    case 'good':      parts.push(`Solid move.${better ? ` Stockfish preferred ${better}.` : ''}`); break;
+    case 'inaccuracy':parts.push(`Inaccuracy: loses ~${pawns(loss)}.${better ? ` Better: ${better}.` : ''}`); break;
+    case 'mistake':   parts.push(`Mistake: loses ~${pawns(loss)}.${better ? ` ${better} was the move.` : ''}`); break;
+    case 'blunder':   parts.push(`Blunder! Loses ~${pawns(loss)}.${better ? ` ${better} was much better.` : ''}`); break;
   }
 
   // Contexte en plus
-  if (after.mate === 0) parts.push('Échec et mat !');
+  if (after.mate === 0) parts.push('Checkmate!');
   else if (after.mate != null) {
-    const winner = after.mate > 0 ? 'Blancs' : 'Noirs';
-    parts.push(`Mat en ${Math.abs(after.mate)} possible pour les ${winner}.`);
-  } else if (san.includes('+')) parts.push('Échec.');
+    const winner = after.mate > 0 ? 'White' : 'Black';
+    parts.push(`${winner} has a forced mate in ${Math.abs(after.mate)}.`);
+  } else if (san.includes('+')) parts.push('Check.');
 
   // Changement de camp de l'avantage (au moins 1 pion)
   const camp = (cp) => (cp >= 100 ? 1 : cp <= -100 ? -1 : 0);
   if (camp(after.cp) !== 0 && camp(after.cp) !== camp(before.cp)) {
-    parts.push(`Les ${after.cp > 0 ? 'Blancs' : 'Noirs'} prennent l'avantage.`);
+    parts.push(`${after.cp > 0 ? 'White' : 'Black'} takes the lead.`);
   }
   return parts.join(' ');
 }

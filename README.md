@@ -1,6 +1,11 @@
 # ♟️ Match Reports
 
 **Turn raw match data into a readable analysis.**
+
+**Live demo: https://match-reports-uflm.netlify.app**
+
+![Match Reports: board, evaluation chart and key moments](docs/screenshot.png)
+
 Paste a Lichess game link, and the app replays the game move by move, evaluates every position with the Stockfish engine, labels each move (Brilliant → Blunder) and writes a short comment explaining it.
 
 > First sport: chess. The architecture is built so other sports (football, basketball…) can be added later with the same pipeline.
@@ -12,13 +17,14 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 - **Fetch any Lichess game** by ID or link (players, ratings, result, opening, all moves)
 - **Stockfish analysis** of every position (evaluation in pawns, best move)
 - **Move classification** like chess.com: `!! Brilliant`, `! Great`, `★ Best`, `Excellent`, `Good`, `?! Inaccuracy`, `? Mistake`, `?? Blunder`
-- **Automatic comment on every move** (e.g. *"Mistake: loses ~2.2 pawns. Nf3 was better."*)
+- **Automatic comment on every move** (e.g. *"Mistake: loses ~2.2 pawns. Nf3 was the move."*)
 - **Interactive board**: replay the game with buttons or ← → keys, with an evaluation bar
 - **Evaluation chart**: click anywhere to jump to that move
 - **Moves cited in the article are clickable** and show the position on the board
 - **Light and dark themes**, works on mobile
 - **Key moments** and a **summary table** of move quality for each player
-- **AI-written article** (French, Spanish or English) built only from the computed data, then reviewed in a second LLM pass and checked by code: cited moves, move numbers, time control and player titles
+- **AI-written article** (English, Spanish or French) built only from the computed data, then reviewed in a second LLM pass and checked by code: cited moves, move numbers, time control and player titles
+- **Shareable links**: `?game=<id>` opens the analysis directly
 - **Raw JSON view** for developers
 
 ---
@@ -83,7 +89,7 @@ Then open **http://localhost:3001**.
 - [x] Move classification + comments
 - [x] Interactive board and evaluation chart
 - [x] AI-written match article (LLM)
-- [ ] Online deployment
+- [x] Online deployment (Netlify)
 - [ ] Football and basketball adapters
 
 ---
