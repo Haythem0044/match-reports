@@ -1,0 +1,58 @@
+// Les données envoyées à l'IA sont écrites dans la langue de l'article.
+// Avant, elles étaient en anglais et des mots comme « pawns » ou « White » restaient dans les articles français.
+const num = (cp, comma) => (Math.min(1000, Math.abs(cp)) / 100).toFixed(1).replace('.', comma ? ',' : '.');
+
+export const WORDS = {
+  en: {
+    language: 'English', side: { white: 'White', black: 'Black' },
+    pawns: (cp) => `${num(cp)} pawns`,
+    better: (side, p) => `${side} better by ${p}`, mateFor: (side) => `forced mate for ${side}`, equal: 'equal',
+    labels: { brilliant: 'brilliant sacrifice, and the best move', great: 'the only good move', inaccuracy: 'inaccuracy', mistake: 'mistake', blunder: 'blunder' },
+    costs: (p) => `costs ${p}`, instead: (m) => `${m} was better`, after: 'After this move', checkmate: 'checkmate',
+    ends: { time: (w, l) => `${w} wins on time: ${l}'s clock ran out`, mate: (w) => `${w} wins by checkmate`, resign: (w, l) => `${w} wins, ${l} resigns`, none: (w) => `${w} wins` }, draw: 'draw',
+    clock: (t, inc) => `${t} per player, ${inc ? `plus ${inc} seconds per move` : 'no increment'}`, minutes: (n) => `${n} minute${n === 1 ? '' : 's'}`, seconds: (n) => `${n} seconds`, days: (n) => `${n} day${n === 1 ? '' : 's'} per move`,
+    speed: {},
+    from: (m) => (m ? `From ${m}` : 'From the start'), to: (m) => (m ? `to ${m}` : 'to the end of the game'),
+    ahead: (side, name) => `${side} ahead (${name})`, balanced: 'balanced position', range: (a, b) => (a === b ? a : `from "${a}" to "${b}"`),
+    turning: (m) => `The turning point is ${m}, the start of the last phase.`, noTurning: 'No turning point: the same side stayed better, or the game stayed balanced.',
+    rating: 'rating', title: 'title', titles: { GM: 'grandmaster', IM: 'international master', FM: 'FIDE master' },
+    heads: { game: 'GAME', event: 'Event', result: 'Result', end: 'How it ended', opening: 'Opening', type: 'Game type', time: 'Time control', moves: 'Number of moves', errors: 'ERRORS', key: 'KEY MOMENTS (in order)', phases: 'GAME PHASES (in order)' },
+    none: 'none', chess960: 'Chess960: the pieces on the first rank start in shuffled places', custom: 'The game started from a custom position',
+    counts: { inaccuracy: 'inaccuracies', mistake: 'mistakes', blunder: 'blunders' },
+  },
+  fr: {
+    language: 'French', side: { white: 'Blancs', black: 'Noirs' },
+    pawns: (cp) => `${num(cp, true)} pion${Math.abs(cp) >= 200 ? 's' : ''}`,
+    better: (side, p) => `${side} mieux de ${p}`, mateFor: (side) => `mat forcé pour les ${side}`, equal: 'égalité',
+    labels: { brilliant: 'sacrifice brillant, et meilleur coup', great: 'le seul bon coup', inaccuracy: 'imprécision', mistake: 'erreur', blunder: 'gaffe' },
+    costs: (p) => `coûte ${p}`, instead: (m) => `${m} était meilleur`, after: 'Après ce coup', checkmate: 'échec et mat',
+    ends: { time: (w, l) => `${w} gagne au temps : la pendule de ${l} est tombée à zéro`, mate: (w) => `${w} gagne par échec et mat`, resign: (w, l) => `${w} gagne, ${l} abandonne`, none: (w) => `${w} gagne` }, draw: 'partie nulle',
+    clock: (t, inc) => `${t} par joueur, ${inc ? `plus ${inc} secondes par coup` : 'sans incrément'}`, minutes: (n) => `${String(n).replace('.', ',')} minute${n >= 2 ? 's' : ''}`, seconds: (n) => `${n} secondes`, days: (n) => `${n} jour${n >= 2 ? 's' : ''} par coup`,
+    speed: { rapid: 'rapide', classical: 'classique', correspondence: 'par correspondance' },
+    from: (m) => (m ? `À partir de ${m}` : 'Du début'), to: (m) => (m ? `jusqu'à ${m}` : "jusqu'à la fin de la partie"),
+    ahead: (side, name) => `avantage aux ${side} (${name})`, balanced: 'position équilibrée', range: (a, b) => (a === b ? a : `de « ${a} » à « ${b} »`),
+    turning: (m) => `Le tournant est ${m}, début de la dernière phase.`, noTurning: 'Pas de tournant : le même camp est resté mieux, ou la partie est restée équilibrée.',
+    rating: 'classement', title: 'titre', titles: { GM: 'grand maître', IM: 'maître international', FM: 'maître FIDE' },
+    heads: { game: 'PARTIE', event: 'Tournoi', result: 'Résultat', end: 'Fin de partie', opening: 'Ouverture (nom anglais, à traduire si tu connais le nom français)', type: 'Type de partie', time: 'Cadence', moves: 'Nombre de coups', errors: 'ERREURS', key: "MOMENTS CLÉS (dans l'ordre)", phases: "PHASES DE LA PARTIE (dans l'ordre)" },
+    none: 'aucun', chess960: 'Chess960 : les pièces de la première rangée sont mélangées au départ', custom: "La partie a commencé d'une position choisie",
+    counts: { inaccuracy: 'imprécisions', mistake: 'erreurs', blunder: 'gaffes' },
+  },
+  es: {
+    language: 'Spanish', side: { white: 'Blancas', black: 'Negras' },
+    pawns: (cp) => `${num(cp, true)} peones`,
+    better: (side, p) => `${side} mejor por ${p}`, mateFor: (side) => `mate forzado para las ${side}`, equal: 'igualdad',
+    labels: { brilliant: 'sacrificio brillante, y la mejor jugada', great: 'la única buena jugada', inaccuracy: 'imprecisión', mistake: 'error', blunder: 'error grave' },
+    costs: (p) => `cuesta ${p}`, instead: (m) => `${m} era mejor`, after: 'Después de esta jugada', checkmate: 'jaque mate',
+    ends: { time: (w, l) => `${w} gana por tiempo: el reloj de ${l} llegó a cero`, mate: (w) => `${w} gana por jaque mate`, resign: (w, l) => `${w} gana, ${l} abandona`, none: (w) => `${w} gana` }, draw: 'tablas',
+    clock: (t, inc) => `${t} por jugador, ${inc ? `más ${inc} segundos por jugada` : 'sin incremento'}`, minutes: (n) => `${String(n).replace('.', ',')} minuto${n === 1 ? '' : 's'}`, seconds: (n) => `${n} segundos`, days: (n) => `${n} día${n === 1 ? '' : 's'} por jugada`,
+    speed: { rapid: 'rápida', classical: 'clásica', correspondence: 'por correspondencia' },
+    from: (m) => (m ? `Desde ${m}` : 'Desde el principio'), to: (m) => (m ? `hasta ${m}` : 'hasta el final de la partida'),
+    ahead: (side, name) => `ventaja de las ${side} (${name})`, balanced: 'posición equilibrada', range: (a, b) => (a === b ? a : `de «${a}» a «${b}»`),
+    turning: (m) => `El punto de inflexión es ${m}, inicio de la última fase.`, noTurning: 'Sin punto de inflexión: el mismo bando siguió mejor, o la partida siguió equilibrada.',
+    rating: 'puntuación', title: 'título', titles: { GM: 'gran maestro', IM: 'maestro internacional', FM: 'maestro FIDE' },
+    heads: { game: 'PARTIDA', event: 'Torneo', result: 'Resultado', end: 'Final de la partida', opening: 'Apertura (nombre en inglés, tradúcelo si conoces el nombre español)', type: 'Tipo de partida', time: 'Ritmo de juego', moves: 'Número de jugadas', errors: 'ERRORES', key: 'MOMENTOS CLAVE (en orden)', phases: 'FASES DE LA PARTIDA (en orden)' },
+    none: 'ninguno', chess960: 'Chess960: las piezas de la primera fila empiezan mezcladas', custom: 'La partida empezó desde una posición elegida',
+    counts: { inaccuracy: 'imprecisiones', mistake: 'errores', blunder: 'errores graves' },
+  },
+};
+export const wordsFor = (lang) => WORDS[lang] || WORDS.en;

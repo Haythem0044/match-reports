@@ -71,7 +71,7 @@ function classifyMove({ before, after, side, played, sacrifice, recapture, inChe
   else if (loss >= 150) category = 'mistake';
   else if (loss >= 60) category = 'inaccuracy';
   else if (sacrifice && loss <= 20 && evalBefore < 600 && evalAfter > -200) category = 'brilliant';
-  else if (!recapture && !inCheck && (isBest || loss <= 5) && gap >= 150) category = 'great';  // le seul bon coup (reprendre une pièce ou parer un échec est souvent forcé, donc pas « génial »)
+  else if (!recapture && !inCheck && (isBest || loss <= 5) && gap >= 150 && evalBefore < 600 && evalAfter > -600) category = 'great';  // le seul bon coup (reprendre une pièce ou parer un échec est souvent forcé, donc pas « génial » ; pareil quand la partie est déjà gagnée ou perdue)
   else if (isBest || loss <= 5) category = 'best';
   else if (loss <= 20) category = 'excellent';
   else category = 'good';

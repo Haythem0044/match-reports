@@ -22,7 +22,15 @@ const TITLES = {
 const NUMBERED = /\b(\d{1,3})\s?(\.\.\.|…|\.)\s?(O-O-O|O-O|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)(?!\w)/g;
 const bare = (san) => san.replace(/[+#]/g, '');
 
-export function verifyArticle(text, match, analysis) {
+// Mots anglais qui ne doivent pas rester dans un article français ou espagnol
+const ENGLISH = /\b(pawns?|white|black|mistakes?|blunders?|inaccurac(?:y|ies)|moves?|the|opening)\b/gi;
+// « Écrase », « crushes »... : faux si le gagnant n'était pas mieux sur l'échiquier
+const CRUSH = /\b(crush\w*|demolish\w*|destroy\w*|annihilat\w*|dominat\w*|écras\w*|domin[eé]\w*|humili\w*|aplast\w*|arras\w*)/i;
+const LABEL = /\((?:all |both |tous |toutes )?(?:brilliant|great|best|excellent|good|inaccuracy|mistake|blunder|erreur|gaffe|imprécision|error|imprecisión|génial|brillant)s?\)/i;
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function verifyArticle(text, match, analysis, lang = 'en') {
   const played = new Set(match.events.map((e) => e.san.replace(/[+#]/g, '')));
   const cited = [...new Set([...text.matchAll(SAN)].map((m) => m[1]))];
   // Un coup conseillé par Stockfish (« Ke7 était meilleur ») a le droit d'être cité
@@ -42,7 +50,7 @@ export function verifyArticle(text, match, analysis) {
     warnings.push('a loss is given in "pieces": evaluations are in pawns');
   }
 
-  if (/moiti[ée]s? de (partie|coup)|demi-coup|moiti[ée]-coup|half[\s-]moves?|\bply\b|\bplies\b|medi[ao]s? (jugada|movimiento)/i.test(text)) {
+  if (/moiti[ée]s? de (partie|coup)|demi-coup|moiti[ée]-coup|\d+\s*(?:ᵉ|e|è|ème|º|ª)?\s*(?:moiti[ée]|mitad)|half[\s-]moves?|\bply\b|\bplies\b|medi[ao]s? (jugada|movimiento)/i.test(text)) {
     warnings.push('"half" or "half-move": count in full moves');
   }
 
@@ -57,5 +65,42 @@ export function verifyArticle(text, match, analysis) {
   for (const [title, re] of Object.entries(TITLES)) {
     if (re.test(text) && !titles.includes(title)) warnings.push(`invented ${title} title: neither player has it`);
   }
-  return { cited, unknown, warnings, ok: warnings.length === 0 };
+
+  // Pseudos : "BarryAllen_Khontkar" doit être copié en entier (un vrai nom peut être réduit au nom de famille)
+  let rest = text;
+  for (const { name } of match.participants) rest = rest.replace(new RegExp(escape(name), 'gi'), ' ');
+  for (const { name } of match.participants) {
+    if (/\s/.test(name)) {
+      if (!name.split(/\s+/).some((x) => x.length > 2 && text.toLowerCase().includes(x.toLowerCase()))) warnings.push(`player not named: ${name}`);
+      continue;
+    }
+    const piece = name.split(/[^A-Za-zÀ-ÿ]+/).find((x) => x.length >= 5 && new RegExp(`\\b${escape(x)}`, 'i').test(rest));
+    if (piece && piece.toLowerCase() !== name.toLowerCase()) warnings.push(`player name not copied exactly: ${name}`);
+    else if (!text.toLowerCase().includes(name.toLowerCase())) warnings.push(`player not named: ${name}`);
+  }
+
+  if (lang !== 'en') {
+    // Les noms du tournoi et de l'ouverture peuvent rester en anglais
+    let own = rest;
+    for (const x of [match.meta?.event, match.meta?.opening]) if (x) own = own.replace(new RegExp(escape(x), 'gi'), ' ');
+    const left = [...new Set([...own.matchAll(ENGLISH)].map((m) => m[0].toLowerCase()))];
+    if (left.length) warnings.push(`English words left in the article: ${left.join(', ')}`);
+  }
+
+  const headline = text.trim().split('\n')[0];
+  const sign = { '1-0': 1, '0-1': -1 }[match.result];
+  const last = analysis?.evaluations?.at(-1);
+  if (sign && last && CRUSH.test(headline) && sign * last.cp < 100) warnings.push('the headline says the winner dominated, but the winner was not better at the end');
+
+  // Conseils pour la relecture seulement : ce n'est pas toujours une faute, donc le lecteur ne les voit pas
+  const hints = [];
+  if (LABEL.test(text)) hints.push('a label in brackets after a move: write it as a sentence');
+  if (/\bfull moves\b/i.test(text)) hints.push('"full moves": say "moves"');
+  if (/not (?:being )?(?:recorded|known|specified)|unknown|inconnue?s?\b|desconocid/i.test(text)) hints.push('a sentence about missing information: remove it');
+  for (const para of text.split('\n')) {
+    const plies = [...para.matchAll(NUMBERED)].map((m) => ({ at: m[1] * 2 - (m[2] === '.' ? 1 : 0), text: m[0].trim() }));
+    const i = plies.findIndex((p, k) => k && p.at < plies[k - 1].at);
+    if (i > 0) hints.push(`wrong order: ${plies[i - 1].text} is told before ${plies[i].text}`);
+  }
+  return { cited, unknown, warnings, hints, ok: warnings.length === 0 };
 }

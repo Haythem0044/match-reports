@@ -52,6 +52,7 @@ Stockfish runs in the visitor's browser (Web Worker), so the server does no heav
 | `server/public/js/analysis.js` | Classifies moves, writes comments, finds key moments |
 | `server/public/app.js` | Interface: board, chart, article |
 | `server/writer/` | Prompts, LLM call, review pass and fact checks |
+| `server/exam/` | Quality exam, compared with Lichess |
 | `server/index.js` | Local server (Express) |
 | `netlify/functions/report.mjs` | Same endpoint online, rate limited per visitor |
 
@@ -86,6 +87,17 @@ Then open **http://localhost:3001**.
 
 ---
 
+## 🎯 Measuring quality
+
+`npm run exam` plays the role of a test for the AI part. It analyzes a fixed set of games and compares the result with the public analysis of Lichess:
+
+- how many Lichess errors we also find, and how many of ours Lichess confirms
+- the average difference between the two evaluations, in pawns
+
+`npm run exam -- --articles 3` also writes 3 articles per language and counts the ones with a detected problem (wrong move, wrong player name, English words left in a translation, false headline...). Every run is saved in `server/exam/history.json`, so a change to the prompt or to the rules can be compared with the previous version.
+
+---
+
 ## 🗺️ Roadmap
 
 - [x] Games from Lichess, Chess.com and any PGN
@@ -94,6 +106,7 @@ Then open **http://localhost:3001**.
 - [x] Interactive board and evaluation chart
 - [x] AI-written match article (LLM)
 - [x] Online deployment (Netlify)
+- [x] Quality exam against Lichess
 - [ ] Football and basketball adapters
 
 ---

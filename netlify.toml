@@ -1,5 +1,7 @@
 [build]
   publish = "server/public"
+  # Pas de deploy (15 credits) si le site n'a pas change : README, examen...
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- server/public server/writer netlify netlify.toml"
 
 [functions]
   directory = "netlify/functions"

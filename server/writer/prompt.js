@@ -1,10 +1,7 @@
 // Construit le prompt pour le LLM à partir du match + de l'analyse.
 // Règle d'or : le LLM n'écrit QUE ce qui est dans la data (pas d'invention).
-
 import { endingKind, moveNumber, timeClass } from '../public/js/match.js';
-
-const LANGS = { en: 'English', es: 'Spanish', fr: 'French' };
-
+import { wordsFor } from './words.js';
 
 // Découpe la partie en phases : qui est mieux, et de quel coup à quel coup.
 // Le LLM n'a donc plus à deviner qui mène.
@@ -40,105 +37,105 @@ export function gamePhases(evals) {
 const cite = (m) => `${moveNumber(m)}${m.san}`;
 
 // Écrit le camp en toutes lettres : avec un simple « +1.8 », le LLM se trompe de camp
-function score(cp) {
-  if (Math.abs(cp) >= 10000) return `forced mate for ${cp > 0 ? 'White' : 'Black'}`;
-  if (Math.abs(cp) < 30) return 'equal';
-  return `${cp > 0 ? 'White' : 'Black'} better by ${(Math.min(1000, Math.abs(cp)) / 100).toFixed(1)} pawns`;
+function score(cp, t) {
+  const side = t.side[cp > 0 ? 'white' : 'black'];
+  if (Math.abs(cp) >= 10000) return t.mateFor(side);
+  return Math.abs(cp) < 30 ? t.equal : t.better(side, t.pawns(cp));
 }
 
 // "60+0" -> "1 minute per player, no increment"
-function clock(timeControl) {
+function clock(timeControl, t) {
   const daily = /^1\/(\d+)$/.exec(timeControl || '');
-  if (daily) return `${Math.round(daily[1] / 86400)} day(s) per move`;
+  if (daily) return t.days(Math.round(daily[1] / 86400));
   const m = /^(\d+)\+(\d+)$/.exec(timeControl || '');
-  if (!m) return 'unknown';
+  if (!m) return null;
   const base = Number(m[1]);
-  const time = base < 60 ? `${base} seconds` : `${base / 60} minute${base === 60 ? '' : 's'}`;
-  return `${time} per player, ${m[2] === '0' ? 'no increment' : `plus ${m[2]} seconds per move`}`;
+  return t.clock(base < 60 ? t.seconds(base) : t.minutes(base / 60), Number(m[2]));
 }
 
 // Comment la partie s'est finie, en clair
-function ending(match, analysis) {
-  const winner = match.result === '1-0' ? match.participants[0] : match.result === '0-1' ? match.participants[1] : null;
-  const loser = match.participants.find((p) => winner && p !== winner);
-  if (!winner) return match.result === '1/2-1/2' ? 'draw' : 'unknown';
-  const kind = endingKind(match, analysis.evaluations.at(-1));
-  if (kind === 'time') return `${winner.name} wins on time: ${loser.name}'s clock ran out`;
-  if (kind === 'mate') return `${winner.name} wins by checkmate`;
-  if (kind === 'resign') return `${winner.name} wins, ${loser.name} resigns`;
-  return `${winner.name} wins (how is not known)`;
+function ending(match, analysis, t) {
+  const [w, b] = match.participants;
+  if (match.result === '1/2-1/2') return t.draw;
+  if (!['1-0', '0-1'].includes(match.result)) return null;
+  const [winner, loser] = match.result === '1-0' ? [w, b] : [b, w];
+  return t.ends[endingKind(match, analysis.evaluations.at(-1)) || 'none'](winner.name, loser.name);
+}
+
+// "- 18.Bxg5 (Anna, White): mistake, costs 2.6 pawns, Bg3 was better. After this move: ..."
+function keyMoment(m, match, t) {
+  const name = match.participants[m.side === 'white' ? 0 : 1].name;
+  const isError = ['inaccuracy', 'mistake', 'blunder'].includes(m.category);
+  const parts = [t.labels[m.category]];
+  if (isError) {
+    parts.push(t.costs(t.pawns(m.loss)));
+    if (m.bestSan && m.bestSan !== m.san) parts.push(t.instead(m.bestSan));
+  }
+  return `- ${cite(m)} (${name}, ${t.side[m.side]}): ${parts.join(', ')}. ${t.after}: ${m.mate === 0 ? t.checkmate : score(m.cp, t)}.`;
 }
 
 export function buildPrompt(match, analysis, lang = 'en') {
+  const t = wordsFor(lang);
+  const h = t.heads;
   const [w, b] = match.participants;
   const moves = analysis.evaluations.slice(1);
-  const counts = (side) =>
-    Object.entries(analysis.counts[side]).map(([k, v]) => `${k}: ${v}`).join(', ') || 'no data';
-
-  const keyMoments = analysis.keyMoments.map((m) => {
-    const who = m.side === 'white' ? w.name : b.name;
-    return `- ${cite(m)} (${who}) [${m.label}] ${m.comment} After this move: ${score(m.cp)}.`;
-  }).join('\n') || '- none';
 
   const all = gamePhases(analysis.evaluations);
   const phases = all.map((p, i) => {
-    const who = p.leader === 'white' ? `White ahead (${w.name})`
-      : p.leader === 'black' ? `Black ahead (${b.name})` : 'balanced position';
-    const start = i === 0 ? 'From the start' : `From ${cite(p.first)}`;
-    const end = i === all.length - 1 ? 'to the end of the game' : `to ${cite(p.last)}`;
-    return `- ${start} ${end}: ${who} (ranging from "${score(p.min)}" to "${score(p.max)}")`;
-  }).join('\n');
-  const player = (p) => `${p.name}, rating ${p.rating ?? 'unknown'}${p.title ? `, title: ${p.title}` : ''}`;
+    const who = p.leader ? t.ahead(t.side[p.leader], (p.leader === 'white' ? w : b).name) : t.balanced;
+    const range = `${t.from(i ? cite(p.first) : null)} ${t.to(i < all.length - 1 ? cite(p.last) : null)}`;
+    return `- ${range}: ${who}, ${t.range(score(p.min, t), score(p.max, t))}`;
+  });
+  const player = (p) => [p.name, p.rating && `${t.rating} ${p.rating}`, p.title && `${t.title} ${p.title}${t.titles[p.title] ? ` (${t.titles[p.title]})` : ''}`].filter(Boolean).join(', ');
+  const errors = (side) => Object.entries(t.counts).map(([k, v]) => `${v}: ${analysis.counts[side][k] || 0}`).join(', ');
+  const speed = timeClass(match.meta.timeControl);
+  // Une information inconnue n'est pas envoyée : sinon l'article écrit « on ne sait pas comment... »
+  const line = (name, value) => value && `- ${name}: ${value}`;
 
-  // Le vrai tournant : le début de la dernière phase
-  const turning = all.length > 1 ? `The turning point is ${cite(all.at(-1).first)}, the start of the last phase.` : 'The same side stayed better, or the game stayed balanced: no turning point.';
-
-  const start = match.meta.variant === 'Chess960' ? 'Variant: Chess960 (the pieces on the first rank start in shuffled places)'
-    : match.meta.startFen ? 'The game started from a custom position, not the usual one' : '';
-
-  const facts = `
-GAME
-${match.meta.event ? `- Event: ${match.meta.event}\n` : ''}${start ? `- ${start}\n` : ''}- White: ${player(w)}
-- Black: ${player(b)}
-- Result: ${match.result}
-- How it ended: ${ending(match, analysis)}
-- Opening: ${match.meta.opening || 'unknown'}
-- Game type: ${timeClass(match.meta.timeControl) || 'unknown'}
-- Time control: ${clock(match.meta.timeControl)}
-- Number of moves: ${Math.ceil(moves.length / 2)}
-
-MOVE QUALITY (Stockfish)
-- ${w.name}: ${counts('white')}
-- ${b.name}: ${counts('black')}
-
-KEY MOMENTS
-${keyMoments}
-
-GAME PHASES
-${phases}
-${turning}
-`.trim();
+  const facts = [
+    h.game,
+    line(h.event, match.meta.event),
+    match.meta.variant === 'Chess960' ? `- ${t.chess960}` : match.meta.startFen && `- ${t.custom}`,
+    line(t.side.white, player(w)),
+    line(t.side.black, player(b)),
+    line(h.result, match.result),
+    line(h.end, ending(match, analysis, t)),
+    line(h.opening, match.meta.opening),
+    line(h.type, speed && (t.speed[speed] || speed)),
+    line(h.time, clock(match.meta.timeControl, t)),
+    line(h.moves, Math.ceil(moves.length / 2)),
+    `\n${h.errors}`,
+    `- ${w.name}: ${errors('white')}`,
+    `- ${b.name}: ${errors('black')}`,
+    `\n${h.key}`,
+    ...(analysis.keyMoments.length ? analysis.keyMoments.map((m) => keyMoment(m, match, t)) : [`- ${t.none}`]),
+    `\n${h.phases}`,
+    ...phases,
+    // Le vrai tournant : le début de la dernière phase
+    all.length > 1 ? t.turning(cite(all.at(-1).first)) : t.noTurning,
+  ].filter(Boolean).join('\n');
 
   const system = `You are a sports journalist who specializes in chess.
-You write short, lively, precise articles, like in a newspaper.
+You write short, lively, precise articles in ${t.language}, like in a newspaper.
 STRICT RULES:
 1. Use ONLY the facts given. Never invent a move, a statistic or an event.
-2. When you cite a move that was played, ALWAYS attach its number exactly as in the data: 18.Bxg5 for White, 39...Rxg3 for Black. Keep the English piece letters in every language.
-3. If a piece of information is missing, do not mention it.
-4. If the game ended on time (clock at zero), explain it: that is often the story of the match.
-5. Who is ahead: follow the GAME PHASES exactly, with their limits (from which move to which move). An advantage that lasts to the end is not "brief".
-6. Titles (grandmaster, FM...): only if a title is given. FM = FIDE Master, IM = International Master, GM = Grandmaster.
-7. Game type: use the word given (bullet, blitz, rapid...), not another one.
-8. Do not describe any action that is not in the data: no exchange, retreat, infiltration, attack or sacrifice that you are guessing. If the opening has no key moment, only say who was better.
-9. Evaluations and losses are in PAWNS (a unit of measure). Never write "pieces" instead of "pawns".
-10. Count in full moves, never in "half-moves" or "plies".
-11. If a player has no title, do not mention it.
-12. Do not talk about yourself, or about Stockfish as a person: say "the computer" or "the analysis".`;
+2. When you cite a move that was played, ALWAYS attach its number exactly as in the data: 18.Bxg5 for White, 39...Rxg3 for Black. Keep the English piece letters (K, Q, R, B, N) in every language. Everything else is in ${t.language}: no word from another language.
+3. Tell the game in order, from the first move to the last. 28.Nd5 comes before 28...Re5.
+4. If a piece of information is missing, say nothing about it. Never write that something is unknown or not recorded.
+5. If the game ended on time (clock at zero), explain it: that is often the story of the match.
+6. Who is ahead: follow the game phases exactly, with their limits. An advantage that lasts to the end is not "brief".
+7. Titles (grandmaster...) only if given. If a player has no title, do not mention it.
+8. Write player names exactly as in the data, letter by letter, without shortening usernames.
+9. Do not describe any action that is not in the data: no exchange, retreat, infiltration, attack or sacrifice that you are guessing.
+10. Evaluations and losses are in pawns, a unit of measure, never in "pieces". Use only the two or three numbers that matter.
+11. Count in moves, never in half-moves. Say "36 moves", not "36 full moves".
+12. Weave the quality of a move into the sentence ("a mistake that cost two pawns"). Never put a label in brackets after a move.
+13. Do not talk about yourself. Say "the computer" or "the analysis" in ${t.language}, not "the engine's evaluation" again and again.`;
 
-  const user = `Write an article in ${LANGS[lang] || 'English'} about this game.
+  const user = `Write an article in ${t.language} about this game.
 
 Format:
-- First line: a catchy headline (without "Headline:")
+- First line: a catchy headline (without "Headline:"). It must be true: a winner who was losing on the board did not "crush" anyone.
 - Then 3 to 5 short paragraphs: context, how the game went, turning point, conclusion.
 - 200 to 300 words maximum.
 
@@ -149,18 +146,20 @@ ${facts}`;
 }
 
 // Deuxième passage : un « rédacteur en chef » compare l'article avec les données
-export function buildReviewPrompt(article, facts, warnings, lang = 'en') {
-  const system = `You are the editor-in-chief and fact-checker of a chess newspaper.
+export function buildReviewPrompt(article, facts, problems, lang = 'en') {
+  const t = wordsFor(lang);
+  const system = `You are the editor-in-chief and fact-checker of a chess newspaper written in ${t.language}.
 Compare every sentence of the article with the DATA, then rewrite the corrected article.
 - A sentence the data does not prove: remove it or correct it.
 - Check above all: which side is better and by how much, which move is the turning point, who played the move, how the game ends, and the headline.
-- The headline must not claim anything false: a player who was better for most of the game was not "crushed".
-- Add no new facts. Keep the lively style, the language and the numbered moves (18.Bxg5, 39...Rxg3).
-- Count in full moves, never in "half-moves", "plies" or "half of the game".
-Reply ONLY with the final article: headline on the first line, then the paragraphs. No comments.`;
-  const user = `ARTICLE (keep it in ${LANGS[lang] || 'English'}):
+- Moves are told in the order they were played. Player names are copied letter by letter.
+- The headline must not claim anything false.
+- Remove labels in brackets after a move, sentences about missing information, and words that are not in ${t.language}. Keep the moves as they are (18.Bxg5, 39...Rxg3).
+- Add no new facts. Keep the lively style.
+Reply ONLY with the final article in ${t.language}: headline on the first line, then the paragraphs. No comments.`;
+  const user = `ARTICLE:
 ${article}
-${warnings.length ? `\nERRORS ALREADY FOUND:\n${warnings.map((x) => `- ${x}`).join('\n')}\n` : ''}
+${problems.length ? `\nPROBLEMS ALREADY FOUND, fix all of them:\n${problems.map((x) => `- ${x}`).join('\n')}\n` : ''}
 DATA:
 ${facts}`;
   return { system, user };

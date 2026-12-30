@@ -1,9 +1,10 @@
 {
   "name": "match-reports-server",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "type": "module",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env index.js",
+    "exam": "node --env-file-if-exists=.env exam/run.js",
     "start": "node --env-file-if-exists=.env index.js"
   },
   "dependencies": {

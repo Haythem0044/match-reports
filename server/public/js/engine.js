@@ -2,8 +2,9 @@
 // donc le serveur n'a rien à calculer et la page reste fluide.
 // Le dialogue se fait en UCI, le protocole standard des moteurs d'échecs.
 export class Engine {
-  constructor(url = 'engine/stockfish-19-lite-single.js') {
-    this.worker = new Worker(url);
+  // worker : un Web Worker dans la page, un programme Node dans l'examen (exam/node-worker.js)
+  constructor(worker = new Worker('engine/stockfish-19-lite-single.js')) {
+    this.worker = worker;
     this.listeners = new Set();
     this.failed = new Promise((_, reject) => {
       this.worker.onerror = () => reject(new Error('Stockfish could not start in this browser'));

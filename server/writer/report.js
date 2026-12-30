@@ -17,12 +17,17 @@ export async function report({ match, analysis, lang = 'en', step = 'write', dra
 
   try {
     const prompt = buildPrompt(match, analysis, lang);
-    const out = step === 'review'
-      ? await writeArticle(buildReviewPrompt(draft, prompt.facts, verifyArticle(draft, match, analysis).warnings, lang))
-      : await writeArticle(prompt);
+    let out;
+    if (step === 'review') {
+      const { warnings, hints } = verifyArticle(draft, match, analysis, lang);
+      out = await writeArticle(buildReviewPrompt(draft, prompt.facts, [...warnings, ...hints], lang), { temperature: 0.3 });
+    } else out = await writeArticle(prompt);
     if (!out.text) throw new Error('the model returned an empty text');
-    return { status: 200, body: { text: out.text, model: out.model, check: verifyArticle(out.text, match, analysis) } };
+    return { status: 200, body: { text: out.text, model: out.model, check: verifyArticle(out.text, match, analysis, lang) } };
   } catch (err) {
+    console.error(`report ${step} ${lang}:`, err.message); // visible dans les journaux Netlify
+    // Quota par minute dépassé ou panne courte : la page peut réessayer après ce délai
+    if (err.retryAfter) return { status: 503, body: { error: err.message, retryAfter: err.retryAfter } };
     return { status: 502, body: { error: err.message } };
   }
 }

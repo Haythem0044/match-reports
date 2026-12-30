@@ -350,7 +350,7 @@ $('btnArticle').addEventListener('click', async () => {
   $('articleStatus').textContent = 'AI is writing the article.';
   $('articleCheck').textContent = '';
   const { match, analysis } = DATA;
-  const ask = async (extra) => {
+  const ask = async (extra, tries = 2) => {
     const res = await fetch('/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -358,6 +358,14 @@ $('btnArticle').addEventListener('click', async () => {
     });
     if (res.status === 429) throw new Error('too many requests, try again in a minute');
     const out = await res.json().catch(() => ({}));
+    // L'IA est occupée (quota par minute) : on attend le temps demandé, puis on réessaie
+    if (res.status === 503 && out.retryAfter && out.retryAfter <= 60 && tries) {
+      const before = $('articleStatus').textContent;
+      $('articleStatus').textContent = `The AI is busy. Trying again in ${out.retryAfter} seconds.`;
+      await new Promise((r) => setTimeout(r, out.retryAfter * 1000));
+      $('articleStatus').textContent = before;
+      return ask(extra, tries - 1);
+    }
     if (!res.ok) throw new Error(out.error || `error ${res.status}`);
     return out;
   };
@@ -365,7 +373,9 @@ $('btnArticle').addEventListener('click', async () => {
     const draft = await ask({ step: 'write' });
     $('articleStatus').textContent = 'Reviewing: the article is being checked against the data.';
     // Si la relecture échoue, on garde le premier jet
-    const final = await ask({ step: 'review', draft: draft.text }).then((o) => ({ ...o, reviewed: true }), () => draft);
+    const review = (from) => ask({ step: 'review', draft: from.text }).then((o) => ({ ...o, reviewed: true }), () => from);
+    let final = await review(draft);
+    if (final.reviewed && !final.check.ok) final = await review(final); // il reste une faute : une dernière relecture
     if (DATA.match === match) showArticle(final, lang); // une autre partie a pu être ouverte entre-temps
   } catch (err) {
     $('articleStatus').textContent = `Could not write the article: ${err.message}`;
