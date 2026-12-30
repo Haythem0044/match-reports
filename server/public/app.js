@@ -1,4 +1,6 @@
-import { loadLichess } from './js/lichess.js';
+import { detect, loadGame } from './js/sources.js';
+import { flattenPgn } from './js/pgn.js';
+import { endingKind, moveNumber } from './js/match.js';
 import { analyzeChess } from './js/analysis.js';
 import { Engine } from './js/engine.js';
 
@@ -27,20 +29,13 @@ let CURRENT = 0;
 let FLIPPED = false;
 
 const clamp = (cp) => Math.max(-1000, Math.min(1000, cp));
-const moveNo = (e) => `${Math.ceil(e.index / 2)}${e.side === 'white' ? '.' : '…'}`;
+const moveNo = (e) => moveNumber(e, '…');
 
 function fmtEval(e) {
   if (e.mate === 0) return 'mate';
   if (e.mate) return `mate in ${Math.abs(e.mate)}`;
   const v = (Math.abs(e.cp) / 100).toFixed(1);
   return v === '0.0' ? v : (e.cp > 0 ? '+' : '−') + v;
-}
-
-// "ibV3j65S" ou "https://lichess.org/ibV3j65S/black#12" -> "ibV3j65S"
-function extractId(value) {
-  const v = value.trim();
-  const m = v.match(/lichess\.org\/(?:game\/)?([A-Za-z0-9]{8})/) || v.match(/^([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?$/);
-  return m ? m[1] : null;
 }
 
 // ---------------- Échiquier ----------------
@@ -196,9 +191,7 @@ function headline() {
   const n = Math.ceil(match.events.length / 2);
   const winner = match.result === '1-0' ? w : match.result === '0-1' ? b : null;
   if (!winner) return match.result === '1/2-1/2' ? `${w.name} and ${b.name} draw in ${n} moves` : `${w.name} vs ${b.name}`;
-  const how = /time/i.test(match.meta.termination || '') ? 'on time'
-    : analysis.evaluations.at(-1).mate === 0 ? 'by checkmate'
-    : match.meta.termination === 'Normal' ? 'by resignation' : '';
+  const how = { time: 'on time', mate: 'by checkmate', resign: 'by resignation' }[endingKind(match, analysis.evaluations.at(-1))];
   return `${winner.name} wins ${how ? how + ' ' : ''}in ${n} moves`;
 }
 
@@ -207,7 +200,7 @@ function subline() {
   const tc = /^(\d+)\+(\d+)$/.exec(meta.timeControl || '');
   const clock = tc ? `${Number(tc[1]) / 60}+${tc[2]}` : '';
   const game = meta.timeClass ? `${meta.timeClass[0].toUpperCase()}${meta.timeClass.slice(1)} game${clock ? ` ${clock}` : ''}` : '';
-  return [game, meta.opening].filter(Boolean).join(', ');
+  return [meta.event, meta.variant, game, meta.opening].filter(Boolean).join(', ');
 }
 
 function render(data) {
@@ -236,22 +229,60 @@ function setSub(text, isError = false) {
   $('subline').classList.toggle('error', isError);
 }
 
+// Coller un PGN dans un champ d'une ligne : on garde les espaces entre les coups
+$('gameId').addEventListener('paste', (e) => {
+  const text = e.clipboardData.getData('text');
+  if (!/[\r\n]/.test(text.trim())) return;
+  e.preventDefault();
+  $('gameId').value = flattenPgn(text);
+  $('gameId').dispatchEvent(new Event('input'));
+});
+
+// Un lien Chess.com demande aussi le nom d'un des deux joueurs
+const askPlayer = () => {
+  const needed = detect($('gameId').value)?.kind === 'chesscom';
+  $('playerRow').hidden = !needed;
+  return needed;
+};
+$('gameId').addEventListener('input', askPlayer);
+
+$('file').addEventListener('change', async () => {
+  const [file] = $('file').files;
+  $('file').value = '';
+  if (!file) return;
+  if (file.size > 2_000_000) return setSub('This file is too big. Open a PGN with a single game.', true);
+  $('gameId').value = flattenPgn(await file.text());
+  askPlayer();
+  $('form').requestSubmit();
+});
+
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const id = extractId($('gameId').value);
-  if (!id) return setSub('That is not a Lichess game. Paste a lichess.org link or the 8-character game ID.', true);
+  if ($('btn').disabled) return;
+  const src = detect($('gameId').value);
+  if (!src) return setSub('No game found here. Paste a Lichess or Chess.com link, or the PGN of the game.', true);
+  if (src.kind === 'pick') return setSub('Open one game of this study or broadcast, then copy its link.', true);
+  if (askPlayer()) {
+    src.player = $('player').value;
+    if (!src.player.trim()) {
+      $('player').focus();
+      return setSub('Type the Chess.com username of one of the two players, then click Analyze.');
+    }
+  }
   $('btn').disabled = true;
-  setSub('Downloading the game.');
   let engine;
   try {
-    const match = await loadLichess(id);
+    const match = await loadGame(src, setSub);
     setSub('Starting Stockfish.');
-    engine = await new Engine().init();
+    engine = await new Engine().init({ chess960: match.meta.variant === 'Chess960' });
     const analysis = await analyzeChess(match, engine, {
       onProgress: (done, total) => setSub(`Stockfish is analyzing move ${Math.ceil(done / 2)} of ${Math.ceil(total / 2)}.`),
     });
     render({ match, analysis });
-    history.replaceState(null, '', `?game=${id}`); // lien à partager
+    // Lien à partager. Un PGN collé n'a pas d'adresse, donc pas de lien.
+    const q = new URLSearchParams(src.kind === 'chesscom' ? { game: `chess.com/game/${src.id}`, player: src.player.trim() } : { game: src.id });
+    history.replaceState(null, '', src.kind === 'pgn' ? location.pathname : `?${q}`);
+    $('share').hidden = src.kind === 'pgn';
   } catch (err) {
     setSub(err instanceof TypeError ? 'Could not connect. Check your internet connection and try again.' : err.message, true);
     console.error(err);
@@ -268,8 +299,9 @@ const bare = (san) => san.replace(/[+#]/g, '');
 
 function findMove(num, dots, san) {
   if (num) {
-    const i = num * 2 - (dots === '.' ? 1 : 0);
-    const hit = [i, i % 2 ? i + 1 : i - 1].find((k) => EVALS[k]?.san && bare(EVALS[k].san) === san);
+    const first = EVALS[1].ply - 1; // 0, sauf si la partie part d'une position
+    const ply = num * 2 - (dots === '.' ? 1 : 0);
+    const hit = [ply, ply % 2 ? ply + 1 : ply - 1].map((p) => p - first).find((k) => EVALS[k]?.san && bare(EVALS[k].san) === san);
     if (hit) return hit;
   }
   const all = EVALS.filter((e) => e.san && bare(e.san) === san);
@@ -385,5 +417,13 @@ nameTheme();
 goTo(0);
 
 // Lien partagé (?game=ibV3j65S) : l'analyse démarre toute seule
-const shared = extractId(new URLSearchParams(location.search).get('game') || '');
-if (shared) { $('gameId').value = shared; $('form').requestSubmit(); }
+const shared = new URLSearchParams(location.search);
+const sharedGame = shared.get('game') || '';
+// Une étude est partagée sous la forme "étude/chapitre"
+const sharedValue = /^\w{8}\/\w{8}$/.test(sharedGame) ? `https://lichess.org/study/${sharedGame}` : sharedGame;
+if (detect(sharedValue)) {
+  $('gameId').value = sharedValue;
+  $('player').value = shared.get('player') || '';
+  askPlayer();
+  $('form').requestSubmit();
+}

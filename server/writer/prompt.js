@@ -1,11 +1,10 @@
 // Construit le prompt pour le LLM à partir du match + de l'analyse.
 // Règle d'or : le LLM n'écrit QUE ce qui est dans la data (pas d'invention).
 
-import { timeClass } from '../public/js/match.js';
+import { endingKind, moveNumber, timeClass } from '../public/js/match.js';
 
 const LANGS = { en: 'English', es: 'Spanish', fr: 'French' };
 
-const moveNo = (m) => `${Math.ceil(m.index / 2)}${m.side === 'white' ? '.' : '...'}`;
 
 // Découpe la partie en phases : qui est mieux, et de quel coup à quel coup.
 // Le LLM n'a donc plus à deviner qui mène.
@@ -38,7 +37,7 @@ export function gamePhases(evals) {
 }
 
 // "39...Rxg3" : numéro + coup, comme dans un journal d'échecs
-const cite = (m) => `${moveNo(m)}${m.san}`;
+const cite = (m) => `${moveNumber(m)}${m.san}`;
 
 // Écrit le camp en toutes lettres : avec un simple « +1.8 », le LLM se trompe de camp
 function score(cp) {
@@ -49,6 +48,8 @@ function score(cp) {
 
 // "60+0" -> "1 minute per player, no increment"
 function clock(timeControl) {
+  const daily = /^1\/(\d+)$/.exec(timeControl || '');
+  if (daily) return `${Math.round(daily[1] / 86400)} day(s) per move`;
   const m = /^(\d+)\+(\d+)$/.exec(timeControl || '');
   if (!m) return 'unknown';
   const base = Number(m[1]);
@@ -61,10 +62,11 @@ function ending(match, analysis) {
   const winner = match.result === '1-0' ? match.participants[0] : match.result === '0-1' ? match.participants[1] : null;
   const loser = match.participants.find((p) => winner && p !== winner);
   if (!winner) return match.result === '1/2-1/2' ? 'draw' : 'unknown';
-  if (/time/i.test(match.meta.termination || '')) return `${winner.name} wins on time: ${loser.name}'s clock ran out`;
-  if (analysis.evaluations.at(-1).mate === 0) return `${winner.name} wins by checkmate`;
-  if (match.meta.termination === 'Normal') return `${winner.name} wins, ${loser.name} resigns`;
-  return `${winner.name} wins`;
+  const kind = endingKind(match, analysis.evaluations.at(-1));
+  if (kind === 'time') return `${winner.name} wins on time: ${loser.name}'s clock ran out`;
+  if (kind === 'mate') return `${winner.name} wins by checkmate`;
+  if (kind === 'resign') return `${winner.name} wins, ${loser.name} resigns`;
+  return `${winner.name} wins (how is not known)`;
 }
 
 export function buildPrompt(match, analysis, lang = 'en') {
@@ -91,9 +93,12 @@ export function buildPrompt(match, analysis, lang = 'en') {
   // Le vrai tournant : le début de la dernière phase
   const turning = all.length > 1 ? `The turning point is ${cite(all.at(-1).first)}, the start of the last phase.` : 'The same side stayed better, or the game stayed balanced: no turning point.';
 
+  const start = match.meta.variant === 'Chess960' ? 'Variant: Chess960 (the pieces on the first rank start in shuffled places)'
+    : match.meta.startFen ? 'The game started from a custom position, not the usual one' : '';
+
   const facts = `
 GAME
-- White: ${player(w)}
+${match.meta.event ? `- Event: ${match.meta.event}\n` : ''}${start ? `- ${start}\n` : ''}- White: ${player(w)}
 - Black: ${player(b)}
 - Result: ${match.result}
 - How it ended: ${ending(match, analysis)}

@@ -1,4 +1,4 @@
-import { Chess } from './chess.js';
+import { createPosition } from './position.js';
 
 // Valeur des pièces (en pions)
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -83,6 +83,7 @@ function classifyMove({ before, after, side, played, sacrifice, recapture, inChe
 function uciToSan(chess, uci) {
   if (!uci || uci === '(none)') return null;
   try {
+    if (chess.uciToSan) return chess.uciToSan(uci); // Chess960
     const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     chess.undo();
     return m.san;
@@ -130,7 +131,7 @@ function commentMove({ category, loss, san, bestSan, before, after }) {
 // engine = un moteur UCI avec evaluate(fen, depth) (voir engine.js)
 // onProgress(fait, total) = pour afficher l'avancement
 export async function analyzeChess(match, engine, { depth = 12, onProgress = () => {} } = {}) {
-  const chess = new Chess();
+  const chess = createPosition({ fen: match.meta.startFen, variant: match.meta.variant });
   const evaluations = [];
   const counts = { white: {}, black: {} };
 
@@ -150,14 +151,14 @@ export async function analyzeChess(match, engine, { depth = 12, onProgress = () 
     const sacrifice = isSacrifice(chess, ev, gained);
     const after = await evalPosition(engine, chess, depth);
     const { category, loss } = classifyMove({
-      before, after, side: ev.side, played: ev.from + ev.to, sacrifice, recapture, inCheck,
+      before, after, side: ev.side, played: ev.uci, sacrifice, recapture, inCheck,
     });
 
     const comment = commentMove({ category, loss, san: ev.san, bestSan, before, after });
 
     counts[ev.side][category] = (counts[ev.side][category] || 0) + 1;
     evaluations.push({
-      index: ev.index, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
+      index: ev.index, ply: ev.ply, san: ev.san, side: ev.side, from: ev.from, to: ev.to, fen: chess.fen(), ...after,
       loss, category, ...CATEGORIES[category], bestSan, comment,
     });
     onProgress(ev.index, match.events.length);

@@ -6,7 +6,7 @@
 
 ![Match Reports: board, evaluation chart and key moments](docs/screenshot.png)
 
-Paste a Lichess game link, and the app replays the game move by move, evaluates every position with the Stockfish engine, labels each move (Brilliant → Blunder) and writes a short comment explaining it.
+Paste a Lichess or Chess.com link, or the PGN of a game from any other site, and the app replays the game move by move, evaluates every position with the Stockfish engine, labels each move (Brilliant → Blunder) and writes a short comment explaining it.
 
 > First sport: chess. The architecture is built so other sports (football, basketball…) can be added later with the same pipeline.
 
@@ -14,7 +14,8 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 
 ## ✨ Features
 
-- **Fetch any Lichess game** by ID or link (players, ratings, result, opening, all moves)
+- **Any finished game**: Lichess links (games, studies, broadcasts), Chess.com links, pasted PGN or a `.pgn` file from any site
+- **Standard chess, Chess960 and custom starting positions**
 - **Stockfish analysis** of every position (evaluation in pawns, best move)
 - **Move classification** like chess.com: `!! Brilliant`, `! Great`, `★ Best`, `Excellent`, `Good`, `?! Inaccuracy`, `? Mistake`, `?? Blunder`
 - **Automatic comment on every move** (e.g. *"Mistake: loses ~2.2 pawns. Nf3 was the move."*)
@@ -33,7 +34,7 @@ Paste a Lichess game link, and the app replays the game move by move, evaluates 
 
 ```
 Browser                                              Server
-Lichess API -> unified format -> Stockfish (WASM) -> POST /report -> LLM writes -> LLM reviews
+Link or PGN -> unified format -> Stockfish (WASM) -> POST /report -> LLM writes -> LLM reviews
                                  eval, best move,                    code checks moves, numbers,
                                  category, comment                   time control and titles
 ```
@@ -42,7 +43,9 @@ Stockfish runs in the visitor's browser (Web Worker), so the server does no heav
 
 | Path | Role |
 |---|---|
-| `server/public/js/lichess.js` | Downloads a game and converts it to the unified format |
+| `server/public/js/sources.js` | Recognizes the link and downloads the game (Lichess, Chess.com) |
+| `server/public/js/pgn.js` | Reads PGN and converts it to the unified format |
+| `server/public/js/position.js` | Board rules, with Chess960 castling |
 | `server/public/js/match.js` | Unified match format, shared by all sports |
 | `server/public/js/engine.js` | Talks to Stockfish (UCI protocol) |
 | `server/public/js/analysis.js` | Classifies moves, writes comments, finds key moments |
@@ -59,7 +62,7 @@ Stockfish runs in the visitor's browser (Web Worker), so the server does no heav
 - **Stockfish 19** compiled to WebAssembly, **chess.js** for the rules
 - **Node.js** + **Express** locally, **Netlify Functions** online
 - **Groq API** (free tier) with GPT-OSS 120B, Claude as an alternative
-- **Lichess public API** for the games
+- **Lichess and Chess.com public APIs** for the games
 
 ---
 
@@ -84,7 +87,7 @@ Then open **http://localhost:3001**.
 
 ## 🗺️ Roadmap
 
-- [x] Fetch games from Lichess
+- [x] Games from Lichess, Chess.com and any PGN
 - [x] Stockfish evaluation of every move
 - [x] Move classification + comments
 - [x] Interactive board and evaluation chart

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Analyze a Lichess game with Stockfish and read an AI-written match report.">
+<meta name="description" content="Analyze a chess game with Stockfish and read an AI-written match report.">
 <title>Match Reports</title>
 <link rel="icon" href="pieces/bN.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -17,17 +17,22 @@
   <div class="wrap top-in">
     <a class="brand" href="/"><img src="pieces/wN.svg" alt="" width="34" height="34">Match Reports</a>
     <form id="form" class="search">
-      <label class="sr" for="gameId">Lichess game link or ID</label>
-      <input id="gameId" placeholder="Lichess link or game ID" value="ibV3j65S" autocomplete="off" spellcheck="false">
+      <label class="sr" for="gameId">Game link or PGN</label>
+      <input id="gameId" placeholder="Game link or PGN" value="ibV3j65S" autocomplete="off" spellcheck="false">
       <button id="btn" class="primary">Analyze</button>
     </form>
     <button id="theme" class="ghost" type="button">Dark theme</button>
   </div>
 </header>
 
+
 <main class="wrap">
   <section class="score" id="score" aria-live="polite">
     <h1 id="headline">Paste a game, read the match.</h1>
+    <p class="ask" id="playerRow" hidden>
+      <label for="player">Chess.com username of one of the players</label>
+      <input id="player" form="form" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </p>
     <p id="subline">Stockfish evaluates every move, then AI writes the match report.</p>
   </section>
 
@@ -55,10 +60,11 @@
     <section class="intro" id="intro">
       <h2>How it works</h2>
       <ol>
-        <li>Open a finished game on <a href="https://lichess.org/tv" target="_blank" rel="noopener">lichess.org</a> and copy its link.</li>
+        <li>Find a finished game. From <a href="https://lichess.org/tv" target="_blank" rel="noopener">Lichess</a> or <a href="https://www.chess.com/games" target="_blank" rel="noopener">Chess.com</a>, copy its link. From any other site, copy the PGN, the text with all the moves.</li>
         <li>Paste it at the top of the page and click Analyze. An example is already filled in.</li>
         <li>Read the article. Click any move it mentions to see it on the board.</li>
       </ol>
+      <p class="open"><input class="sr" type="file" id="file" accept=".pgn,.txt"><label class="plain" for="file">Open a PGN file</label></p>
     </section>
 
     <section class="panel" id="panel" hidden>
@@ -105,7 +111,7 @@
 <footer class="foot">
   <div class="wrap">
     <p>Built by <a href="https://github.com/Haythem0044">Haythem Fridhi</a>. <a href="https://github.com/Haythem0044/match-reports">Source code on GitHub</a>.</p>
-    <p>Games from Lichess, analysis by Stockfish.</p>
+    <p>Analysis by Stockfish.</p>
   </div>
 </footer>
 

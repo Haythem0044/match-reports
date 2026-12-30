@@ -10,6 +10,11 @@
   to = "https://lichess.org/:splat"
   status = 200
 
+[[redirects]]
+  from = "/chesscom/*"
+  to = "https://api.chess.com/pub/:splat"
+  status = 200
+
 [[headers]]
   for = "/engine/*"
   [headers.values]

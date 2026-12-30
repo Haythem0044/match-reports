@@ -60,6 +60,10 @@ button { cursor: pointer; }
 .score p { margin: 10px 0 0; color: var(--soft); font-size: 18px; }
 .score p.error { color: var(--blunder); }
 
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ask input { height: 42px; width: 220px; padding: 0 12px; border: 1px solid var(--soft); border-radius: 4px; background: var(--sheet); }
+.score p.ask { color: var(--ink); }
+
 /* ---------- Deux colonnes : l'échiquier reste visible ---------- */
 .layout { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 40px; align-items: start; padding-bottom: 64px; }
 .stage { position: sticky; top: 16px; }
@@ -123,6 +127,8 @@ button { cursor: pointer; }
 .write select { height: 42px; margin-left: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
 /* Bouton secondaire */
 .plain { height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+label.plain { display: inline-grid; place-items: center; cursor: pointer; }
+.sr:focus-visible + .plain { outline: 3px solid var(--mark); outline-offset: 2px; }
 .plain:hover { background: var(--hover); }
 .note { margin: 10px 0 0; color: var(--soft); }
 .note:empty, .check:empty { display: none; }

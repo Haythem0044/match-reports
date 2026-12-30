@@ -28,11 +28,12 @@ export class Engine {
     return Promise.race([found, this.failed]);
   }
 
-  async init() {
+  async init({ chess960 = false } = {}) {
     const ready = this.waitFor('uciok');
     this.send('uci');
     await ready;
     this.send('setoption name MultiPV value 2'); // les 2 meilleurs coups
+    if (chess960) this.send('setoption name UCI_Chess960 value true');
     const ok = this.waitFor('readyok');
     this.send('isready');
     await ok;

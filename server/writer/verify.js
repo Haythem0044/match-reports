@@ -34,7 +34,7 @@ export function verifyArticle(text, match, analysis) {
 
   for (const [whole, num, dots, san] of text.matchAll(NUMBERED)) {
     if (!played.has(san)) continue; // déjà signalé, ou coup conseillé
-    const ev = match.events[num * 2 - (dots === '.' ? 2 : 1)];
+    const ev = match.events[num * 2 - (dots === '.' ? 1 : 0) - match.events[0].ply];
     if (!ev || bare(ev.san) !== san) warnings.push(`wrong move number: ${whole.trim()}`);
   }
 
